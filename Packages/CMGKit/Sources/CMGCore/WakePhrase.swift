@@ -6,6 +6,9 @@ import Foundation
 public enum WakePhrase {
     static let name = "aternis"
     private static let leads: Set<String> = ["hey", "hi", "ok", "okay"]
+    /// Other words Apple's recogniser writes for the name. "turnus" is "turn us". They count only after "hey" or "hi".
+    /// Add a spelling here when the Home screen shows one that was missed.
+    private static let misheard: Set<String> = ["artemis", "attorney", "tennis", "turner", "turners", "turnus"]
 
     /// True when `text` holds the wake phrase anywhere.
     public static func isHeard(in text: String) -> Bool {
@@ -19,10 +22,17 @@ public enum WakePhrase {
             }
             // "a turn is": a short first word may be the start of a name split in two or three.
             for count in 1 ... 3 {
-                guard index + count <= words.count, count == 1 || words[index].count <= 2 else {
+                guard index + count <= words.count else {
                     break
                 }
-                if isClose(words[index ..< index + count].joined()) {
+                let joined = words[index ..< index + count].joined()
+                if words[index - 1].hasPrefix("h"), misheard.contains(joined) {
+                    return true
+                }
+                guard count == 1 || words[index].count <= 2 else {
+                    break
+                }
+                if isClose(joined, isOneWord: count == 1) {
                     return true
                 }
             }
@@ -31,11 +41,12 @@ public enum WakePhrase {
     }
 
     /// A word that starts like the name, is about as long, and sounds like it.
-    static func isClose(_ word: String) -> Bool {
+    /// A name split in words must be spelled closer: "a train is" has the same consonants.
+    static func isClose(_ word: String, isOneWord: Bool) -> Bool {
         guard let first = word.first, first == "a" || first == "e", abs(word.count - name.count) <= 2 else {
             return false
         }
-        return distance(word, name) <= 3 || skeleton(word) == skeleton(name)
+        return distance(word, name) <= 2 || (isOneWord && skeleton(word) == skeleton(name))
     }
 
     /// The consonants with d read as t and repeats collapsed: "adderness" and "adornous" both give "trns".
