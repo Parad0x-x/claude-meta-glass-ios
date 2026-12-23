@@ -20,7 +20,7 @@ public protocol Transcriber: AnyObject {
     func cancel()
 }
 
-/// Speaks the answer, one sentence at a time. A sentence is text, or sound that the gateway made (ADR 0045).
+/// Speaks the answer, one sentence at a time. A sentence is text, or sound that the gateway made (ADR 0046).
 ///
 /// `TurnCoordinator` depends on this contract, so every speaker must keep it:
 /// - `waitUntilFinished()` returns when every sentence enqueued so far has finished playing,

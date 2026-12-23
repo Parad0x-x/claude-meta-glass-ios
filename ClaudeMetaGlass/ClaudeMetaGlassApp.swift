@@ -75,7 +75,7 @@ final class AppComposition {
             microphone: microphone,
             speech: SpeechRecognitionPermission(),
             transcriber: SystemTranscriber(engine: engine),
-            // The sound of the answer plays through the same engine as the cues (ADR 0045).
+            // The sound of the answer plays through the same engine as the cues (ADR 0046).
             speaker: AnswerSpeaker(player: engine, systemVoice: SystemSpeaker(locale: { settings.localeIdentifier }), clock: clock),
             gateway: gateway,
             clock: clock,

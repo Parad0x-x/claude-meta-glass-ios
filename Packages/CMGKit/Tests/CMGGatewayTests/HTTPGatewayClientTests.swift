@@ -337,7 +337,7 @@ struct HTTPGatewayClientTests {
         #expect(result.events.map(\.kindForTest) == ["turn", "done"])
     }
 
-    // MARK: The sound of the answer (ADR 0045)
+    // MARK: The sound of the answer (ADR 0046)
 
     @Test func readsTheSoundOfASentence() async {
         let server = StubServer()

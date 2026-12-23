@@ -99,7 +99,7 @@ public final class TurnCoordinator {
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
-    ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0045).
+    ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
     ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
     ///   - limits: The time limits of the listening phase.
@@ -389,7 +389,7 @@ public final class TurnCoordinator {
     /// first one moves the state to speaking. After `done` it waits until the speaker has finished.
     ///
     /// With `asSound`, the speaker gets the `audio` events instead, and the text is only shown. An older gateway sends no
-    /// `audio` event at all. Then `done` sends the whole text to the speaker (ADR 0045).
+    /// `audio` event at all. Then `done` sends the whole text to the speaker (ADR 0046).
     /// Returns why the answer failed, or nil when it was spoken to the end or the task was cancelled.
     private func readAnswer(
         from events: AsyncThrowingStream<TurnEvent, any Error>,

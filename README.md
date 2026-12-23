@@ -108,7 +108,7 @@ This works from Milestone 3. Start the gateway first: in the gateway repository,
 4. Under "Gateway token", enter the token of the gateway. It is the gateway's `GATEWAY_TOKEN` setting. The gateway README shows how to print it.
 5. Tap "Save token". The app keeps the token in the Keychain (the iOS store for secrets) and never shows it again. The text under the field changes to "A token is saved".
 6. Under "Language", check the language that you speak. It starts as the language of the phone with its region, for example `en-US` ([ADR 0029](docs/adr/0029-default-speech-language.md)).
-7. "PC voice" plays the answer with the voice that the gateway sends. The iPhone voice speaks when the gateway sends no sound. With a gateway that never sends sound, turn it off: the answer then starts sooner ([ADR 0045](docs/adr/0045-play-the-voice-of-the-gateway.md)).
+7. "PC voice" plays the answer with the voice that the gateway sends. The iPhone voice speaks when the gateway sends no sound. With a gateway that never sends sound, turn it off: the answer then starts sooner ([ADR 0046](docs/adr/0046-play-the-voice-of-the-gateway.md)).
 8. Tap "Done". The Home screen checks the gateway and shows one of these lines:
 
 | Line on the Home screen | What it means | What to do |

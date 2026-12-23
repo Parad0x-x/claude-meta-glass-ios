@@ -1,4 +1,4 @@
-# 0045. Play the answer with the voice of the gateway, through the app's own audio engine
+# 0046. Play the answer with the voice of the gateway, through the app's own audio engine
 
 - Date: 2026-12-23
 - Status: Accepted

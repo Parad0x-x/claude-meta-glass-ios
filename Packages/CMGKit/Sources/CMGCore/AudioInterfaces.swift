@@ -111,7 +111,7 @@ public protocol CuePlaying: AnyObject {
     func play(_ cue: Cue) async throws
 }
 
-/// Plays the sound of the answer (`AnswerAudio.pcm`) through the same audio path as the cue sounds (ADR 0045).
+/// Plays the sound of the answer (`AnswerAudio.pcm`) through the same audio path as the cue sounds (ADR 0046).
 @MainActor
 public protocol AnswerPlaying: AnyObject {
     /// Called when the engine went away while sound was still playing or waiting. `onPlayed` is not called for that

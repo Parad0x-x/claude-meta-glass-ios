@@ -68,7 +68,7 @@ public final class SettingsStore: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Key.armedMode) }
     }
 
-    /// True when the answer plays with the voice of the gateway, and not with the one of the phone (ADR 0045).
+    /// True when the answer plays with the voice of the gateway, and not with the one of the phone (ADR 0046).
     /// It is on until the user turns it off.
     public var isPCVoiceOn: Bool {
         get { defaults.object(forKey: Key.pcVoice) as? Bool ?? true }

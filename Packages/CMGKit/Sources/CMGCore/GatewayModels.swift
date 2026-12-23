@@ -29,7 +29,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     }
 }
 
-/// A piece of the answer, spoken by the voice of the gateway. It is a sentence, or a part of a long one (ADR 0045).
+/// A piece of the answer, spoken by the voice of the gateway. It is a sentence, or a part of a long one (ADR 0046).
 public struct AnswerAudio: Sendable, Equatable {
     /// The value of `audio` in the request that asks for this sound.
     public static let requestFormat = "pcm_s16le_24000"

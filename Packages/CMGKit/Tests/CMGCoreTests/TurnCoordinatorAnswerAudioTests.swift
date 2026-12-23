@@ -2,7 +2,7 @@ import CMGCore
 import Foundation
 import Testing
 
-/// A turn that asks the gateway for the sound of the answer (ADR 0045).
+/// A turn that asks the gateway for the sound of the answer (ADR 0046).
 // The time limit turns a test that waits forever into a failure.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor

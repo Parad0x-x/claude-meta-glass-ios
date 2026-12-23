@@ -1,6 +1,6 @@
 import CMGCore
 
-/// Speaks the answer with the sound that the gateway sends, and with the system voice where there is none (ADR 0045).
+/// Speaks the answer with the sound that the gateway sends, and with the system voice where there is none (ADR 0046).
 ///
 /// Sentences play in the order they were queued. Sound that follows sound goes to the player at once, so there is no gap.
 /// The two voices do not know each other, so a sentence for the other voice waits until everything before it has ended.

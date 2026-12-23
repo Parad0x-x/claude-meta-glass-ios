@@ -52,5 +52,5 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0042](0042-the-engine-follows-the-glasses-microphone.md) | Look for the glasses microphone after every route change, and build the engine again for it | Accepted |
 | [0043](0043-music-pauses-only-for-the-answer.md) | Music plays on while the app listens, and pauses only for the answer | Accepted |
 | [0044](0044-listen-only-while-the-glasses-are-connected.md) | Listen for the wake phrase only while the glasses are connected | Accepted |
-| [0045](0045-play-the-voice-of-the-gateway.md) | Play the answer with the voice of the gateway, through the app's own audio engine | Accepted |
 | [0045](0045-teach-the-recogniser-the-name.md) | Teach Apple's recogniser the name "Aternis" | Accepted |
+| [0046](0046-play-the-voice-of-the-gateway.md) | Play the answer with the voice of the gateway, through the app's own audio engine | Accepted |
