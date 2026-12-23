@@ -80,6 +80,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let gateway: any GatewayClient
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
+    @ObservationIgnored private let wantsAnswerAudio: @MainActor () -> Bool
     @ObservationIgnored private let sessionID: String
     @ObservationIgnored private let limits: ListeningLimits
     @ObservationIgnored private var turnTask: Task<Void, Never>?
@@ -98,6 +99,8 @@ public final class TurnCoordinator {
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
+    ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0045).
+    ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
     ///   - limits: The time limits of the listening phase.
     public init(
@@ -110,6 +113,7 @@ public final class TurnCoordinator {
         gateway: any GatewayClient,
         clock: any TurnClock,
         locale: @escaping @MainActor () -> String,
+        wantsAnswerAudio: @escaping @MainActor () -> Bool = { false },
         sessionID: String = UUID().uuidString,
         limits: ListeningLimits = .plan
     ) {
@@ -122,6 +126,7 @@ public final class TurnCoordinator {
         self.gateway = gateway
         self.clock = clock
         currentLocale = locale
+        self.wantsAnswerAudio = wantsAnswerAudio
         self.sessionID = sessionID
         self.limits = limits
         speaker.onSentenceStarted = { [weak self] in
@@ -324,7 +329,12 @@ public final class TurnCoordinator {
                 return .endTurn(nil)
             }
             state = .thinking
-            let failure = await receiveAnswer(to: TurnRequest(sessionID: sessionID, text: text, locale: locale))
+            let failure = await receiveAnswer(to: TurnRequest(
+                sessionID: sessionID,
+                text: text,
+                locale: locale,
+                audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil
+            ))
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
             // stay, because the next question starts new ones. An answer stopped before its first sound
             // was not heard, so the times of the last answer that was heard stay (ADR 0030).
@@ -362,7 +372,7 @@ public final class TurnCoordinator {
         let task = Task { [events = gateway.startTurn(request)] in
             // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
             await voice.beginAnswer()
-            return await readAnswer(from: events)
+            return await readAnswer(from: events, asSound: request.audio != nil)
         }
         answerTask = task
         defer {
@@ -377,9 +387,18 @@ public final class TurnCoordinator {
 
     /// Reads the answer stream. Each sentence goes to the speaker as soon as it is complete, and the
     /// first one moves the state to speaking. After `done` it waits until the speaker has finished.
+    ///
+    /// With `asSound`, the speaker gets the `audio` events instead, and the text is only shown. An older gateway sends no
+    /// `audio` event at all. Then `done` sends the whole text to the speaker (ADR 0045).
     /// Returns why the answer failed, or nil when it was spoken to the end or the task was cancelled.
-    private func readAnswer(from events: AsyncThrowingStream<TurnEvent, any Error>) async -> TurnFailure? {
+    private func readAnswer(
+        from events: AsyncThrowingStream<TurnEvent, any Error>,
+        asSound: Bool
+    ) async -> TurnFailure? {
         var chunker = SentenceChunker()
+        /// The sentences that wait for their sound.
+        var unspoken: [String] = []
+        var hasSound = false
         do {
             for try await event in events {
                 // An event that was already on its way when barge-in came is dropped.
@@ -395,12 +414,20 @@ public final class TurnCoordinator {
                         timings?.firstText = clock.now() - turnStart
                     }
                     answer += text
-                    speakAnswer(chunker.append(text))
-                case .audio:
-                    // No question asks for the sound yet.
-                    break
+                    let sentences = chunker.append(text)
+                    if asSound {
+                        unspoken += sentences
+                    } else {
+                        speakAnswer(sentences)
+                    }
+                case let .audio(audio):
+                    hasSound = true
+                    state = .speaking
+                    speaker.enqueue(audio)
                 case .done:
-                    speakAnswer(chunker.finish())
+                    if !hasSound {
+                        speakAnswer(unspoken + chunker.finish())
+                    }
                     // With no sentence at all, the state is still thinking and nothing plays.
                     if state == .speaking {
                         await speaker.waitUntilFinished()

@@ -3,10 +3,10 @@ import CMGGateway
 import CMGSpeech
 import SwiftUI
 
-/// The Settings screen: gateway address, gateway token, language and armed mode.
+/// The Settings screen: gateway address, gateway token, language, PC voice and armed mode.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
-/// The address, the language and the switch for armed mode go to `SettingsStore` as soon as they change.
+/// The address, the language and the switches go to `SettingsStore` as soon as they change.
 /// The token goes to the Keychain when the user saves it. The screen never shows the saved token.
 struct SettingsView: View {
     let settings: SettingsStore
@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var address: String
     @State private var language: String
     @State private var isArmedModeOn: Bool
+    @State private var isPCVoiceOn: Bool
     /// What the user typed in the token field. It is empty after a save.
     @State private var newToken = ""
     @State private var hasToken = false
@@ -32,6 +33,7 @@ struct SettingsView: View {
         self.tokens = tokens
         self.voice = voice
         _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
+        _isPCVoiceOn = State(initialValue: settings.isPCVoiceOn)
         _address = State(initialValue: settings.gatewayAddress)
         let saved = settings.localeIdentifier
         _language = State(initialValue: saved)
@@ -48,6 +50,7 @@ struct SettingsView: View {
                 addressSection
                 tokenSection
                 languageSection
+                voiceSection
                 armedSection
             }
             .navigationTitle("Settings")
@@ -66,6 +69,9 @@ struct SettingsView: View {
         }
         .onChange(of: language) { _, newLanguage in
             settings.localeIdentifier = newLanguage
+        }
+        .onChange(of: isPCVoiceOn) { _, isOn in
+            settings.isPCVoiceOn = isOn
         }
         .onChange(of: isArmedModeOn) { _, isOn in
             settings.isArmedModeOn = isOn
@@ -128,6 +134,16 @@ struct SettingsView: View {
             } else {
                 Text("Speech recognition does not support this language. Choose another one.")
             }
+        }
+    }
+
+    private var voiceSection: some View {
+        Section {
+            Toggle("PC voice", isOn: $isPCVoiceOn)
+        } header: {
+            Text("Voice")
+        } footer: {
+            Text("Plays the answer with the voice of the PC. The iPhone voice speaks when it is off, or when the PC sends no sound.")
         }
     }
 

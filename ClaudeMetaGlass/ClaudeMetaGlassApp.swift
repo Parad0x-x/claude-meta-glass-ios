@@ -75,10 +75,12 @@ final class AppComposition {
             microphone: microphone,
             speech: SpeechRecognitionPermission(),
             transcriber: SystemTranscriber(engine: engine),
-            speaker: SystemSpeaker(locale: { settings.localeIdentifier }),
+            // The sound of the answer plays through the same engine as the cues (ADR 0045).
+            speaker: AnswerSpeaker(player: engine, systemVoice: SystemSpeaker(locale: { settings.localeIdentifier }), clock: clock),
             gateway: gateway,
             clock: clock,
-            locale: { settings.localeIdentifier }
+            locale: { settings.localeIdentifier },
+            wantsAnswerAudio: { settings.isPCVoiceOn }
         )
         observeAudioSession()
         followMediaButton()

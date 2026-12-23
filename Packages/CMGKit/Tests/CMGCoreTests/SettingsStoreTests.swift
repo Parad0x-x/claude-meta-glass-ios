@@ -98,6 +98,16 @@ struct SettingsStoreTests {
         }
     }
 
+    @Test func thePCVoiceIsOnUntilTheUserTurnsItOff() {
+        withDefaults { defaults in
+            #expect(SettingsStore(defaults: defaults).isPCVoiceOn)
+
+            SettingsStore(defaults: defaults).isPCVoiceOn = false
+
+            #expect(!SettingsStore(defaults: defaults).isPCVoiceOn)
+        }
+    }
+
     @Test func aNewStoreOnTheSameDefaultsSeesTheSavedValues() {
         withDefaults { defaults in
             let first = SettingsStore(defaults: defaults)
