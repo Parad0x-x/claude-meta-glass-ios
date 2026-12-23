@@ -27,7 +27,8 @@ import Foundation
 /// its events are buffered without limit. So do not rely on `break`. Cancel the task, or release the stream.
 public final class HTTPGatewayClient: GatewayClient {
     /// The largest part of a stream that may arrive without a complete message, in bytes.
-    static let defaultMaxMessageBytes = 1_048_576
+    /// An `audio` message has a whole sentence in base64, about 64 KB for each second of speech, so this is about 2 minutes.
+    static let defaultMaxMessageBytes = 8 * 1_048_576
     /// How much of an error body is read, in bytes.
     private static let maxErrorBodyBytes = 64 * 1024
     /// The time `checkHealth()` waits for an answer, in seconds.
@@ -210,6 +211,8 @@ public final class HTTPGatewayClient: GatewayClient {
                 return .turnStarted(id: try decoder.decode(TurnEventData.self, from: data).turnID)
             case "delta":
                 return .delta(try decoder.decode(DeltaEventData.self, from: data).text)
+            case "audio":
+                return .audio(try decoder.decode(AudioEventData.self, from: data).audio)
             case "done":
                 let done = try decoder.decode(DoneEventData.self, from: data)
                 return .done(TurnSummary(
@@ -298,6 +301,30 @@ private struct DeltaEventData: Decodable {
     let text: String
 }
 
+private struct AudioEventData: Decodable {
+    let text: String
+    let format: String
+    let sampleRate: Int
+    let data: String
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case format
+        case sampleRate = "sample_rate"
+        case data
+    }
+
+    /// Sound that the app cannot play counts as no sound. The text is still there to speak, so the turn goes on.
+    var audio: AnswerAudio {
+        guard format == "pcm_s16le", sampleRate == AnswerAudio.sampleRate,
+              let pcm = Data(base64Encoded: data), pcm.count >= MemoryLayout<Int16>.size
+        else {
+            return AnswerAudio(text: text, pcm: Data())
+        }
+        return AnswerAudio(text: text, pcm: pcm)
+    }
+}
+
 private struct DoneEventData: Decodable {
     struct Timing: Decodable {
         /// Missing when no text came.
@@ -331,7 +358,7 @@ private extension TurnEvent {
         switch self {
         case .done, .failed:
             true
-        case .turnStarted, .delta:
+        case .turnStarted, .delta, .audio:
             false
         }
     }

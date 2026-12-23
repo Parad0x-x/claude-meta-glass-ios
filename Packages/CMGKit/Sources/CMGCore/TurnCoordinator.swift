@@ -396,6 +396,9 @@ public final class TurnCoordinator {
                     }
                     answer += text
                     speakAnswer(chunker.append(text))
+                case .audio:
+                    // No question asks for the sound yet.
+                    break
                 case .done:
                     speakAnswer(chunker.finish())
                     // With no sentence at all, the state is still thinking and nothing plays.

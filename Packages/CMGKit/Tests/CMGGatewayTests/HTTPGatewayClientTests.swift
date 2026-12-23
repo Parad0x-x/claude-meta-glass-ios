@@ -20,6 +20,15 @@ private func deltaMessage(_ text: String) -> String {
     sse("delta", #"{"text":"\#(text)"}"#)
 }
 
+private func audioMessage(
+    text: String = "Right, it's Canberra.",
+    format: String = "pcm_s16le",
+    sampleRate: Int = 24_000,
+    data: String
+) -> String {
+    sse("audio", #"{"seq":0,"text":"\#(text)","format":"\#(format)","sample_rate":\#(sampleRate),"data":"\#(data)"}"#)
+}
+
 private var doneMessage: String {
     sse("done", #"{"stop_reason":"end_turn","usage":{"input_tokens":42,"output_tokens":7},"timing_ms":{"first_token":304,"total":1521}}"#)
 }
@@ -328,6 +337,63 @@ struct HTTPGatewayClientTests {
         #expect(result.events.map(\.kindForTest) == ["turn", "done"])
     }
 
+    // MARK: The sound of the answer (ADR 0045)
+
+    @Test func readsTheSoundOfASentence() async {
+        let server = StubServer()
+        let pcm = Data([0x01, 0x00, 0xFF, 0x7F])
+        answerTurns(server, StubResponse(chunks: [
+            turnMessage,
+            deltaMessage("Right, it's Canberra."),
+            audioMessage(data: pcm.base64EncodedString()),
+            doneMessage,
+        ]))
+
+        let result = await collect(makeClient(server).startTurn(request))
+
+        #expect(result.error == nil)
+        #expect(result.events.map(\.kindForTest) == ["turn", "delta", "audio", "done"])
+        #expect(result.events.contains(.audio(AnswerAudio(text: "Right, it's Canberra.", pcm: pcm))))
+    }
+
+    /// 20 seconds of sound: about 1.3 MB of base64 in one line. With the default limit of the client.
+    @Test func readsAVeryLongSentence() async {
+        let server = StubServer()
+        let pcm = Data(repeating: 0x5A, count: 20 * 24_000 * 2)
+        let body = Data((turnMessage + audioMessage(data: pcm.base64EncodedString()) + doneMessage).utf8)
+        // The network delivers it in many pieces.
+        let pieces = stride(from: 0, to: body.count, by: 16_384).map { body[$0..<min($0 + 16_384, body.count)] }
+        answerTurns(server, StubResponse(byteChunks: pieces.map { Data($0) }))
+        let client = HTTPGatewayClient(
+            configuration: { GatewayConfiguration(address: server.address, token: "t") },
+            session: server.makeSession()
+        )
+
+        let result = await collect(client.startTurn(request))
+
+        #expect(result.error == nil)
+        #expect(result.events.dropFirst().first == .audio(AnswerAudio(text: "Right, it's Canberra.", pcm: pcm)))
+    }
+
+    /// The gateway could not make the sound, or the app cannot play it. The turn goes on, and the app speaks the text.
+    @Test(arguments: [
+        audioMessage(data: ""),
+        audioMessage(data: "not base64!"),
+        // One byte is only half a sample.
+        audioMessage(data: "AQ=="),
+        audioMessage(format: "mp3", data: "AQD/fw=="),
+        audioMessage(sampleRate: 48_000, data: "AQD/fw=="),
+    ])
+    func givesTheTextAloneWhenThereIsNoSoundToPlay(message: String) async {
+        let server = StubServer()
+        answerTurns(server, StubResponse(chunks: [turnMessage, message, doneMessage]))
+
+        let result = await collect(makeClient(server).startTurn(request))
+
+        #expect(result.error == nil)
+        #expect(result.events.dropFirst().first == .audio(AnswerAudio(text: "Right, it's Canberra.", pcm: Data())))
+    }
+
     // MARK: Limit of one message (ADR 0026, rule 4)
 
     @Test func failsWithInvalidResponseWhenOneMessageIsLargerThanTheLimit() async {
@@ -594,6 +660,7 @@ private extension TurnEvent {
         switch self {
         case .turnStarted: "turn"
         case .delta: "delta"
+        case .audio: "audio"
         case .done: "done"
         case .failed: "failed"
         }

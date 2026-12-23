@@ -1,3 +1,5 @@
+import Foundation
+
 // The data that goes to the gateway and comes back from it. The names follow the
 // gateway's API contract (`api/openapi.yaml` in the gateway repository).
 
@@ -9,17 +11,38 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let text: String
     /// The language of the text, for example `en-US`.
     public let locale: String
+    /// `AnswerAudio.requestFormat` asks the gateway to send the answer as sound too. Nil leaves the field out.
+    public let audio: String?
 
-    public init(sessionID: String, text: String, locale: String) {
+    public init(sessionID: String, text: String, locale: String, audio: String? = nil) {
         self.sessionID = sessionID
         self.text = text
         self.locale = locale
+        self.audio = audio
     }
 
     private enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case text
         case locale
+        case audio
+    }
+}
+
+/// A piece of the answer, spoken by the voice of the gateway. It is a sentence, or a part of a long one (ADR 0045).
+public struct AnswerAudio: Sendable, Equatable {
+    /// The value of `audio` in the request that asks for this sound.
+    public static let requestFormat = "pcm_s16le_24000"
+    public static let sampleRate = 24_000
+
+    public let text: String
+    /// Mono samples of 16 bits, signed, the low byte first, at `sampleRate`. Empty when there is no sound to play:
+    /// then the app speaks `text`.
+    public let pcm: Data
+
+    public init(text: String, pcm: Data) {
+        self.text = text
+        self.pcm = pcm
     }
 }
 
@@ -45,6 +68,8 @@ public enum TurnEvent: Sendable, Equatable {
     case turnStarted(id: String)
     /// A piece of the answer text.
     case delta(String)
+    /// The sound of a sentence. Its text came before, as `delta`. It comes only when the request asked for it.
+    case audio(AnswerAudio)
     /// The answer is complete.
     case done(TurnSummary)
     /// The gateway or Claude failed during the turn.
