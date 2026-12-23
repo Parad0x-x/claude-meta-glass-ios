@@ -159,6 +159,20 @@ struct TurnCoordinatorSpeakingTests {
         #expect(coordinator.failure == nil)
     }
 
+    @Test func aRecogniserErrorAfterTheAnswerEndsTheTurnWithoutAFailure() async {
+        await ask()
+        streamTheAnswer()
+        finishTheAnswer()
+        await waitForTheNextQuestion()
+
+        transcriber.fail(FakeAudioError(message: "no speech"))
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(log.entries.suffix(4) == ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
+        #expect(coordinator.failure == nil)
+        #expect(coordinator.lastTranscriberError != nil)
+    }
+
     @Test func doneWithoutTextListensForAFollowUp() async {
         await ask()
 

@@ -34,6 +34,11 @@ struct TalkSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let error = coordinator.lastTranscriberError {
+                Text("Last speech error: \(error)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             textBlock("You said", coordinator.transcript, placeholder: "Your words appear here.")
             textBlock("Answer", coordinator.answer, placeholder: "The answer appears here.")
             if let failure = coordinator.failure {

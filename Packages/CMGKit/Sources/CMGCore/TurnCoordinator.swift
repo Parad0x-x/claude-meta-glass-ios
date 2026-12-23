@@ -68,6 +68,8 @@ public final class TurnCoordinator {
 
     /// Called just before a turn starts, by any trigger. The wake phrase listener gives the microphone tap back here.
     @ObservationIgnored public var willStartTurn: (@MainActor () -> Void)?
+    /// The system text of the last recogniser failure, spoken or not, for the Home screen.
+    public private(set) var lastTranscriberError: String?
 
     @ObservationIgnored private let voice: VoiceSession
     @ObservationIgnored private let cues: any CuePlaying
@@ -278,9 +280,11 @@ public final class TurnCoordinator {
 
     /// Asks questions and speaks the answers until the turn ends. Returns why the turn failed, or nil.
     private func converse() async -> TurnFailure? {
+        var isFollowUp = false
         while true {
-            switch await askAndAnswer() {
+            switch await askAndAnswer(isFollowUp: isFollowUp) {
             case .listenAgain:
+                isFollowUp = true
                 beginQuestion()
             case let .endTurn(failure):
                 return failure
@@ -292,7 +296,7 @@ public final class TurnCoordinator {
     ///
     /// A cue is only a hint, so a cue that fails does not stop the turn. A broken audio engine
     /// also makes the transcriber fail, and that failure is spoken (ADR 0020).
-    private func askAndAnswer() async -> QuestionOutcome {
+    private func askAndAnswer(isFollowUp: Bool) async -> QuestionOutcome {
         // The user may have cancelled the turn while the session started. Then no cue plays.
         guard !Task.isCancelled else {
             return .endTurn(nil)
@@ -304,7 +308,7 @@ public final class TurnCoordinator {
         }
         let locale = currentLocale()
         // An outcome that arrives after a cancel is dropped too.
-        guard let outcome = await listen(locale: locale), !Task.isCancelled else {
+        guard let outcome = await listen(locale: locale, isFollowUp: isFollowUp), !Task.isCancelled else {
             return .endTurn(nil)
         }
         switch outcome {
@@ -513,7 +517,7 @@ public final class TurnCoordinator {
     /// one at a time. So a timer and a text update never change the state at the same moment.
     /// When listening ends, for any reason, the transcriber is cancelled and every timer stops.
     /// Returns nil when the turn task is cancelled. Then the inputs that wait in the stream are not read.
-    private func listen(locale: String) async -> ListeningOutcome? {
+    private func listen(locale: String, isFollowUp: Bool) async -> ListeningOutcome? {
         let (inputs, continuation) = AsyncStream.makeStream(of: ListeningInput.self)
         var timers = ListeningTimers(clock: clock, inputs: continuation)
         let updates = transcriber.transcribe(locale: locale)
@@ -565,6 +569,12 @@ public final class TurnCoordinator {
                 // The recogniser stopped without a final text. The text so far is the question.
                 return endOfSpeech()
             case let .transcriberFailed(description):
+                lastTranscriberError = description
+                // After an answer the user often says nothing, and the recogniser may then fail instead of
+                // reporting no speech. That is the end of the conversation, not an error to speak.
+                if isFollowUp {
+                    return endOfSpeech()
+                }
                 return .failed(.transcriber(description))
             case let .timerFired(timer, id):
                 guard timers.isRunning(timer, id: id) else {
