@@ -1,0 +1,37 @@
+# Builds an unsigned ClaudeMetaGlass.ipa for sideloading (SideStore re-signs it with a free Apple ID).
+name: Build unsigned IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Generate the project
+        run: |
+          brew install xcodegen
+          printf 'CMG_DEVELOPMENT_TEAM =\nCMG_BUNDLE_ID = com.parad0x.claudemetaglass\n' > Config/Secrets.xcconfig
+          xcodegen generate
+      - name: Build for iPhone without signing
+        run: |
+          xcodebuild build -project ClaudeMetaGlass.xcodeproj -scheme ClaudeMetaGlass -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
+      - name: Package the IPA
+        run: |
+          mkdir Payload
+          cp -R DerivedData/Build/Products/Release-iphoneos/ClaudeMetaGlass.app Payload/
+          zip -qry ClaudeMetaGlass.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeMetaGlass-ipa
+          path: ClaudeMetaGlass.ipa
