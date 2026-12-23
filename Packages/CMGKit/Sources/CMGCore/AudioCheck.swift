@@ -254,8 +254,8 @@ public final class AudioCheck {
             stopTest(because: .interrupted)
             // A running test gives the audio back at its end.
             releaseAudioWhenUnused()
-        case .interruptionEnded:
-            // Milestone 2 does not restart audio by itself. The user starts a new test.
+        case .interruptionEnded, .inputsChanged:
+            // Milestone 2 does not restart audio by itself. The user starts a new test. A new test also looks for the glasses.
             break
         }
     }

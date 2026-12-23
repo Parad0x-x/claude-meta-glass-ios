@@ -57,9 +57,8 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     /// Called after iOS stopped the engine because the route or its format changed. `VoiceSession` then starts it
     /// again in armed mode (ADR 0035). It is not called after `stop()`.
     public var onEngineStopped: (@MainActor () -> Void)?
-    /// Called when the engine went away with the tap of `startInputTap(_:)` still on it: after a route change the new
-    /// engine has no tap. It is not called for `stopInputTap()`. Start a new tap later, not inside this call.
-    public var onInputTapLost: (@MainActor () -> Void)?
+    /// The `onLost` of the tap that runs now. Internal, so tests can set it without audio hardware.
+    var onInputTapLost: (@MainActor () -> Void)?
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -147,14 +146,19 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     ///
     /// Builds the running graph first when there is none, so the tap reads the format of the active route.
     /// iOS calls `consumer` on an audio thread. A tap of this method that runs already is replaced.
-    /// When iOS stops the engine because the route changed, the next step builds a new engine without the tap.
+    ///
+    /// `onLost` is called when the engine goes away with the tap still on it, for example because the microphone
+    /// changed: a new engine has no tap. It is not called for `stopInputTap()`. Start a new tap later, not inside this call.
     ///
     /// Throws `AudioEngineError.inputInUse` when the recording (`record(for:)`) holds bus 0: the two cannot
     /// run together, so the audio check and a voice turn exclude each other (ADR 0028).
     /// The engine and the recording's tap stay as they were in that case.
     /// Throws `AudioEngineError.noInput` when the input has no sample rate or no channels, for example while
     /// the route changes. Then no tap is installed, and the bus is free.
-    public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+    public func startInputTap(
+        _ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
+        onLost: @escaping @MainActor () -> Void
+    ) throws {
         // Check first, so a refused tap does not rebuild the engine under the recording.
         try inputBusTap.checkAvailable(to: .recognition)
         let graph = try runningGraph()
@@ -168,6 +172,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
         // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
         // 1 024 frames, as in Apple's speech sample: smaller buffers reach the recogniser sooner. iOS may use another size.
         graph.engine.inputNode.installTap(onBus: 0, bufferSize: 1_024, format: nil, block: Self.tapBlock(sendingTo: consumer))
+        onInputTapLost = onLost
     }
 
     /// Removes the tap of `startInputTap(_:)`. Does nothing when that tap is not installed.
@@ -178,6 +183,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
         }
         graph?.engine.inputNode.removeTap(onBus: 0)
         inputBusTap.release(.recognition)
+        onInputTapLost = nil
     }
 
     /// A running graph. Builds a new one when there is none, when iOS stopped the engine,
@@ -194,8 +200,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
 
     private func tearDownGraph() {
         if inputBusTap.owner == .recognition {
+            let onLost = onInputTapLost
             stopInputTap()
-            onInputTapLost?()
+            onLost?()
         }
         guard let graph else {
             return
@@ -236,7 +243,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             recordingPlayer.stop()
             // iOS calls this on its own thread. An engine that runs again by then needs nothing more.
             Task { @MainActor in
-                self?.onEngineStopped?()
+                self?.engineStopped()
             }
         }
 
@@ -254,6 +261,15 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             recordingFormat: playerFormat,
             configurationObserver: observer
         )
+    }
+
+    /// iOS stopped an engine. The owner of the tap must hear it now: during a question no other step comes that would
+    /// notice, and the recogniser would wait for sound that never arrives (ADR 0042).
+    private func engineStopped() {
+        if let graph, !graph.engine.isRunning {
+            tearDownGraph()
+        }
+        onEngineStopped?()
     }
 
     /// Throws `AudioEngineError.noInput` when the input format has no sample rate or no channels.

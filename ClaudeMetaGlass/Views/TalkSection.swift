@@ -29,6 +29,10 @@ struct TalkSection: View {
             Text("Hey Aternis: \(wakePhrase.status)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            // The name and the type of the device, so it is clear if the glasses or the phone listen.
+            Text("Mic: \(audio.route.inputSummary)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if !wakePhrase.lastHeard.isEmpty {
                 Text("Wake heard: \(wakePhrase.lastHeard)")
                     .font(.caption)

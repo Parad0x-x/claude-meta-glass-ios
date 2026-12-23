@@ -29,6 +29,26 @@ struct AudioRouteTests {
         #expect(AudioRoute.preferredInput(among: [phoneMicrophone]) == nil)
     }
 
+    @Test func thePhoneMicrophoneIsLeftForTheGlasses() {
+        let route = AudioRoute(inputs: [phoneMicrophone], outputs: [receiver])
+        #expect(route.inputToAskFor(among: [phoneMicrophone, glasses], askedFor: nil) == glasses)
+        // A request for another device does not count.
+        #expect(route.inputToAskFor(among: [phoneMicrophone, glasses], askedFor: phoneMicrophone.id) == glasses)
+    }
+
+    @Test func nothingIsAskedWhenTheGlassesAreInUseOrAway() {
+        let onGlasses = AudioRoute(inputs: [glasses], outputs: [glasses])
+        #expect(onGlasses.inputToAskFor(among: [phoneMicrophone, glasses], askedFor: nil) == nil)
+        let onPhone = AudioRoute(inputs: [phoneMicrophone], outputs: [receiver])
+        #expect(onPhone.inputToAskFor(among: [phoneMicrophone], askedFor: nil) == nil)
+    }
+
+    /// Every request can cause a route change, and a route change asks again. So the same request is not made twice.
+    @Test func theSameRequestIsNotMadeTwice() {
+        let route = AudioRoute(inputs: [phoneMicrophone], outputs: [receiver])
+        #expect(route.inputToAskFor(among: [phoneMicrophone, glasses], askedFor: glasses.id) == nil)
+    }
+
     @Test(arguments: [
         (AudioPortKind.bluetoothHFP, "Bluetooth HFP"),
         (.builtInMicrophone, "iPhone microphone"),

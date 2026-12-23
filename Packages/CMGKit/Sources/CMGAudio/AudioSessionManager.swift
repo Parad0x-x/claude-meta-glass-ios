@@ -49,7 +49,18 @@ public final class AudioSessionManager: AudioSessionManaging {
                 Self.logger.error("iOS has restarted its media services. The audio is built again.")
                 continuation.yield(.mediaServicesReset)
             }
-            let observers = NotificationObservers([routeObserver, interruptionObserver, resetObserver])
+            var tokens = [routeObserver, interruptionObserver, resetObserver]
+            if #available(iOS 26, *) {
+                // iOS can list the glasses as a microphone a moment after they connect, with no route change.
+                tokens.append(center.addObserver(
+                    forName: AVAudioSession.availableInputsChangeNotification,
+                    object: nil,
+                    queue: nil
+                ) { _ in
+                    continuation.yield(.inputsChanged)
+                })
+            }
+            let observers = NotificationObservers(tokens)
             continuation.onTermination = { _ in
                 observers.removeAll()
             }
@@ -70,7 +81,13 @@ public final class AudioSessionManager: AudioSessionManaging {
         // `.allowBluetoothHFP` is the current name. Before the iOS 26 SDK it was `.allowBluetooth`.
         try session.setCategory(.playAndRecord, mode: mode.appleMode, options: [.allowBluetoothHFP])
         try session.setActive(true)
-        preferBluetoothHFPInput()
+        // A new activation asks again, also when iOS still remembers the last request.
+        askForBluetoothHFPInput(askedFor: nil)
+        return AudioRoute(session.currentRoute)
+    }
+
+    public func preferBluetoothInput() async -> AudioRoute {
+        askForBluetoothHFPInput(askedFor: session.preferredInput?.uid)
         return AudioRoute(session.currentRoute)
     }
 
@@ -85,14 +102,11 @@ public final class AudioSessionManager: AudioSessionManaging {
 
     /// Asks iOS to use the Bluetooth HFP microphone when the current input is another one,
     /// for example when a wired headset is also connected.
-    private func preferBluetoothHFPInput() {
-        guard !AudioRoute(session.currentRoute).hasBluetoothHFPInput else {
-            return
-        }
+    private func askForBluetoothHFPInput(askedFor: String?) {
         let available = session.availableInputs ?? []
         guard
-            let preferred = AudioRoute.preferredInput(among: available.map(AudioPort.init)),
-            let port = available.first(where: { $0.uid == preferred.id })
+            let glasses = AudioRoute(session.currentRoute).inputToAskFor(among: available.map(AudioPort.init), askedFor: askedFor),
+            let port = available.first(where: { $0.uid == glasses.id })
         else {
             return
         }

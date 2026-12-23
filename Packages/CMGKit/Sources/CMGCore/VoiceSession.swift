@@ -70,6 +70,8 @@ public final class VoiceSession {
     @ObservationIgnored private var isInterrupted = false
     /// How often iOS has taken the session away. A step that waits for iOS compares it before and after the wait.
     @ObservationIgnored private var lossCount = 0
+    /// The ID of the microphone that the engine was built for.
+    @ObservationIgnored private var microphoneID: String?
     /// iOS ends the app when the user takes the permission away, so a yes stays true.
     @ObservationIgnored private var isMicrophoneAllowed = false
     /// The last change of the session. The next one waits for it.
@@ -185,8 +187,13 @@ public final class VoiceSession {
             }
             isSessionHeld = false
             requestArming()
-        case .routeChanged:
-            keepArmed()
+        case .routeChanged, .inputsChanged:
+            // The glasses may be back, or gone. iOS may not return to them by itself (ADR 0042).
+            if isTurnRunning {
+                followMicrophoneDuringTurn()
+            } else {
+                keepArmed()
+            }
         case .mediaServicesReset:
             // iOS has restarted its audio services. The session is not active any more, and the engine is dead.
             lossCount += 1
@@ -391,7 +398,49 @@ public final class VoiceSession {
         requestArming()
     }
 
+    /// Looks for the glasses while a turn runs.
+    private func followMicrophoneDuringTurn() {
+        _ = inOrder {
+            guard self.isTurnRunning, self.isSessionHeld else {
+                return
+            }
+            // It throws only when a call has taken the session. Then the turn has stopped already.
+            try? await self.holdSession()
+        }
+    }
+
     // MARK: The session
+
+    /// Activates the session when it is not active, or when `again` is true. Otherwise it only looks for the glasses.
+    /// The engine then follows the microphone (ADR 0042).
+    private func holdSession(again: Bool = false) async throws {
+        let lossesBefore = lossCount
+        let route = if isSessionHeld, !again {
+            await session.preferBluetoothInput()
+        } else {
+            try await session.activate(mode: .standard)
+        }
+        // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
+        guard lossCount == lossesBefore else {
+            throw SessionLostError()
+        }
+        isSessionHeld = true
+        isInterrupted = false
+        follow(route)
+    }
+
+    /// Stops the engine when iOS uses another microphone now: an engine keeps reading the one it was built for.
+    /// The next step builds a new engine. The owner of the tap hears that the tap is gone, and starts a new one.
+    private func follow(_ route: AudioRoute) {
+        // Between two devices there is no microphone for a moment.
+        guard let current = route.inputs.first?.id, current != microphoneID else {
+            return
+        }
+        if microphoneID != nil {
+            engine.stop()
+        }
+        microphoneID = current
+    }
 
     /// Activates the session when it is not active, and starts the engine when asked to. After an engine that did not
     /// start, it activates the session again: iOS may have taken it away with no event (ADR 0040).
@@ -401,16 +450,7 @@ public final class VoiceSession {
         var hasEngineFailed = false
         while true {
             do {
-                if !isSessionHeld || hasEngineFailed {
-                    let lossesBefore = lossCount
-                    _ = try await session.activate(mode: .standard)
-                    // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
-                    guard lossCount == lossesBefore else {
-                        throw SessionLostError()
-                    }
-                    isSessionHeld = true
-                    isInterrupted = false
-                }
+                try await holdSession(again: hasEngineFailed)
                 if startsEngine {
                     try Task.checkCancellation()
                     // Stays true only when the next line throws. `isSessionHeld` stays as it is, so that the session

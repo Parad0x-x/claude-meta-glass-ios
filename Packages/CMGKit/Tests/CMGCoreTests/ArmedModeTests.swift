@@ -10,9 +10,13 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct ArmedModeTests {
-    private static let phoneRoute = AudioRoute(
+    private nonisolated static let phoneRoute = AudioRoute(
         inputs: [AudioPort(id: "mic", name: "iPhone Microphone", kind: .builtInMicrophone)],
         outputs: [AudioPort(id: "receiver", name: "Receiver", kind: .builtInReceiver)]
+    )
+    private static let glassesRoute = AudioRoute(
+        inputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)],
+        outputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)]
     )
     /// The glasses were folded, so the audio moved to the phone.
     private static let routeLost = AudioSessionEvent.routeChanged(phoneRoute, reason: .oldDeviceUnavailable)
@@ -555,6 +559,121 @@ struct ArmedModeTests {
 
         #expect(log.entries.isEmpty)
         #expect(voice.armedState == .off)
+    }
+
+    // MARK: The microphone of the glasses (ADR 0042)
+
+    /// Armed mode started before the glasses were on. iOS may stay on the phone, so the app asks for the glasses.
+    @Test(arguments: [
+        AudioSessionEvent.routeChanged(phoneRoute, reason: .newDeviceAvailable),
+        .inputsChanged,
+    ])
+    func glassesThatConnectWhileArmedBecomeTheMicrophone(event: AudioSessionEvent) async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        let start = await arm()
+        session.routeAfterPreferring = Self.glassesRoute
+
+        session.send(event)
+
+        // The engine was built for the phone, so it is built again. The session stays active the whole time.
+        await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning"] }
+        #expect(session.preferCount == 1)
+        #expect(voice.armedState == .armed)
+        #expect(voice.armedSince == Self.armedAt)
+    }
+
+    /// iOS answers the request first and moves to the glasses a moment later, with another route change.
+    @Test func theEngineFollowsWhenTheMicrophoneChangesLater() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        let start = await arm()
+        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+        await waitUntil { entries(after: start) == ["engine.keepRunning"] }
+
+        session.routeAfterPreferring = Self.glassesRoute
+        session.send(.routeChanged(Self.glassesRoute, reason: .override))
+
+        await waitUntil { entries(after: start) == ["engine.keepRunning", "engine.stop", "engine.keepRunning"] }
+    }
+
+    @Test func aRouteChangeWithTheSameMicrophoneKeepsTheEngine() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.glassesRoute
+        let start = await arm()
+
+        session.send(.routeChanged(Self.glassesRoute, reason: .routeConfigurationChange))
+
+        await waitUntil { !entries(after: start).isEmpty }
+        await settle()
+        #expect(entries(after: start) == ["engine.keepRunning"])
+    }
+
+    @Test func foldedGlassesMoveTheEngineToThePhoneAndBack() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.glassesRoute
+        let start = await arm()
+
+        session.routeAfterPreferring = Self.phoneRoute
+        session.send(Self.routeLost)
+        await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning"] }
+
+        session.routeAfterPreferring = Self.glassesRoute
+        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+        await waitUntil { entries(after: start).count == 4 }
+        #expect(entries(after: start).suffix(2) == ["engine.stop", "engine.keepRunning"])
+        #expect(voice.armedState == .armed)
+    }
+
+    /// The turn goes on. The engine goes, so the owner of the tap starts a new one on the glasses.
+    @Test func glassesThatConnectDuringATurnBecomeTheMicrophone() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        _ = await arm()
+        await startListening()
+        let start = log.entries.count
+        session.routeAfterPreferring = Self.glassesRoute
+
+        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+
+        await waitUntil { entries(after: start) == ["engine.stop"] }
+        #expect(coordinator.state == .listening)
+    }
+
+    @Test func aRouteChangeWithArmedModeOffDoesNotAskForTheGlasses() async {
+        let observer = observe()
+        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+        session.finishEvents()
+        await observer.value
+        await settle()
+
+        #expect(session.preferCount == 0)
+    }
+
+    /// The call begins while the app looks for the glasses. The engine must not start again under the call.
+    @Test func aCallThatBeginsWhileTheAppLooksForTheGlassesPausesArmedMode() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        let start = await arm()
+        let gate = Gate()
+        session.preferGate = gate
+        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+        await waitUntil { gate.isWaiting }
+
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.preferGate = nil
+        gate.open()
+        await settle()
+
+        #expect(entries(after: start) == ["engine.stop"])
+        #expect(voice.armedState == .paused)
     }
 
     // MARK: A reset of the media services

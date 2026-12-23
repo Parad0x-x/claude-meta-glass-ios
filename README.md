@@ -321,7 +321,8 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 ### C. Triggers with armed mode on
 
 6. Open Settings in the app and turn on "Armed mode". Tap "Done".
-   - Expected: "Armed since" with the time, and the orange microphone dot of iOS.
+   - Expected: "Armed since" with the time, and the orange microphone dot of iOS. The line "Mic:" names the glasses with "(Bluetooth HFP)".
+   - Fold the glasses and wait 5 seconds. Expected: "Mic:" names the iPhone. Unfold them and put them on. Expected: "Mic:" names the glasses again within a few seconds, and "Hey Aternis:" says "listening". Say "Hey Aternis": you hear the start sound ([ADR 0042](docs/adr/0042-the-engine-follows-the-glasses-microphone.md)).
 7. Lock the phone. Wait 10 minutes. Unlock it and look at the app.
    - Expected: "Armed since" still shows the time of step 6. A later time, or "Armed mode stopped", means that iOS ended the app or took the audio. Write it down and stop here: the fix is in [ADR 0035](docs/adr/0035-armed-mode-keeps-the-engine-running.md).
 8. Lock the phone. Use the trigger, and ask a short question.
@@ -408,6 +409,7 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
+| "Mic:" returns to the glasses after they were folded and unfolded with armed mode on, and "Hey Aternis" is heard through them | 4 | Not tested yet |
 | Music with armed mode on: does it pause armed mode, does the music go on when the app is opened, and does armed mode come back when the music stops? | 4 | Not tested yet |
 | Trigger while music plays, phone locked, armed mode on: does a question start, or is it lost? | 4 | Not tested yet |
 | Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |

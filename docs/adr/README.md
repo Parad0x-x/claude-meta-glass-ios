@@ -49,3 +49,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0039](0039-every-turn-waits-for-the-audio.md) | Every turn waits up to 5 seconds for the audio, also on demand | Accepted |
 | [0040](0040-interruptions-resets-and-other-audio.md) | Interruptions, resets and music: when the turn stops and when armed mode comes back | Accepted |
 | [0041](0041-only-a-sure-press-of-a-media-button-counts.md) | Only a media command that is always a press starts a question | Accepted |
+| [0042](0042-the-engine-follows-the-glasses-microphone.md) | Look for the glasses microphone after every route change, and build the engine again for it | Accepted |

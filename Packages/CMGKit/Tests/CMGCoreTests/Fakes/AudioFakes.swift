@@ -42,6 +42,12 @@ final class FakeAudioSession: AudioSessionManaging {
 
     var routeAfterActivation: AudioRoute
     var routeNow: AudioRoute = .none
+    /// What iOS answers when the app asks for the glasses. Nil: the route did not change since the activation.
+    var routeAfterPreferring: AudioRoute?
+    /// How often the app asked for the glasses.
+    private(set) var preferCount = 0
+    /// When set, `preferBluetoothInput()` waits at this gate.
+    var preferGate: Gate?
     var activationError: FakeAudioError?
     /// When set, `activate(mode:)` waits at this gate after logging the call.
     var activationGate: Gate?
@@ -89,6 +95,15 @@ final class FakeAudioSession: AudioSessionManaging {
             throw activationError
         }
         return routeAfterActivation
+    }
+
+    /// Not in the log: the app may look for the glasses as often as it likes.
+    func preferBluetoothInput() async -> AudioRoute {
+        preferCount += 1
+        if let preferGate {
+            await preferGate.wait()
+        }
+        return routeAfterPreferring ?? routeAfterActivation
     }
 
     func deactivate() async throws {

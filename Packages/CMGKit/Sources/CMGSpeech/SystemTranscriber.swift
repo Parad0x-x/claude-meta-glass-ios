@@ -2,6 +2,7 @@ import AVFAudio
 import CMGAudio
 import CMGCore
 import Foundation
+import os
 import Speech
 
 /// Errors of `SystemTranscriber`. The coordinator keeps the text for the logs.
@@ -32,12 +33,14 @@ public final class SystemTranscriber: Transcriber {
         let request: SFSpeechAudioBufferRecognitionRequest
         let task: SFSpeechRecognitionTask
         let continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation
+        /// True when a new recognition has taken over the stream. Late results of this one are then ignored.
+        let isOver: OSAllocatedUnfairLock<Bool>
     }
 
     private let engine: AudioEngineController
     private var recognition: Recognition?
-    /// Waits for a recogniser that is not available yet. `cancel()` stops it.
-    private var waitForRecognizer: Task<Void, Never>?
+    /// Waits for a recogniser or a microphone that is not ready yet. `cancel()` stops it.
+    private var waitForStart: Task<Void, Never>?
 
     /// - Parameter engine: The app's one audio engine. Its input tap feeds the recogniser.
     public init(engine: AudioEngineController) {
@@ -52,39 +55,60 @@ public final class SystemTranscriber: Transcriber {
             continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
             return stream
         }
-        if recognizer.isAvailable {
-            start(recognizer, sendingTo: continuation)
+        guard recognizer.isAvailable else {
+            // A new recogniser often reports itself unavailable for a moment, so a turn waits briefly before it fails.
+            startSoon(recognizer, locale: locale, sendingTo: continuation)
             return stream
         }
-        // A new recogniser often reports itself unavailable for a moment, so a turn waits briefly before it fails.
-        waitForRecognizer = Task { [weak self] in
-            for _ in 0..<Self.availabilityChecks {
-                try? await Task.sleep(for: Self.availabilityInterval)
-                guard !Task.isCancelled else {
-                    // cancel() came during the wait; end the stream so a reader is not left waiting.
-                    continuation.finish()
-                    return
-                }
-                if recognizer.isAvailable {
-                    self?.waitForRecognizer = nil
-                    self?.start(recognizer, sendingTo: continuation)
-                    return
-                }
-            }
-            self?.waitForRecognizer = nil
-            continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
+        do {
+            try start(recognizer, locale: locale, sendingTo: continuation)
+        } catch {
+            continuation.finish(throwing: error)
         }
         return stream
     }
 
-    /// How long a turn waits for an unavailable recogniser: 8 checks, 250 ms apart, 2 s in all.
+    /// How long a turn waits for a recogniser or a microphone: 8 checks, 250 ms apart, 2 s in all.
     static let availabilityChecks = 8
     static let availabilityInterval = Duration.milliseconds(250)
 
-    private func start(
+    /// Starts as soon as the recogniser and the microphone are ready. The stream fails when they are not after the last check.
+    private func startSoon(
         _ recognizer: SFSpeechRecognizer,
+        locale: String,
         sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation
     ) {
+        waitForStart = Task { [weak self] in
+            var failure: any Error = TranscriberError.recognizerUnavailable(locale: locale)
+            for _ in 0..<Self.availabilityChecks {
+                try? await Task.sleep(for: Self.availabilityInterval)
+                guard !Task.isCancelled, let self else {
+                    // `cancel()` ends the stream here too, as it does for a recognition that runs.
+                    continuation.finish()
+                    return
+                }
+                guard recognizer.isAvailable else {
+                    continue
+                }
+                do {
+                    try start(recognizer, locale: locale, sendingTo: continuation)
+                    waitForStart = nil
+                    return
+                } catch {
+                    failure = error
+                }
+            }
+            self?.waitForStart = nil
+            continuation.finish(throwing: failure)
+        }
+    }
+
+    /// Throws when the microphone cannot be tapped now. The stream stays open then.
+    private func start(
+        _ recognizer: SFSpeechRecognizer,
+        locale: String,
+        sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation
+    ) throws {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
@@ -92,21 +116,38 @@ public final class SystemTranscriber: Transcriber {
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
 
         // The same order as Apple's sample: the task first, then the audio.
-        let task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(sendingTo: continuation))
+        let isOver = OSAllocatedUnfairLock(initialState: false)
+        let task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(sendingTo: continuation, until: isOver))
         do {
-            try engine.startInputTap(Self.appendingBuffers(to: RequestBox(request: request)))
+            try engine.startInputTap(Self.appendingBuffers(to: RequestBox(request: request)), onLost: { [weak self] in
+                self?.startAgainAfterLostTap(locale: locale)
+            })
         } catch {
-            // The stream finishes first, so the error that the cancelled task reports later is ignored.
-            continuation.finish(throwing: error)
+            // The error that the cancelled task reports later must not end the stream.
+            isOver.withLock { $0 = true }
             task.cancel()
+            throw error
+        }
+        recognition = Recognition(recognizer: recognizer, request: request, task: task, continuation: continuation, isOver: isOver)
+    }
+
+    /// The microphone changed during the question, for example from the phone to the glasses, and the engine was built again.
+    /// Another microphone has another audio format, so a new request takes over the same stream (ADR 0042).
+    // ponytail: words said before the change are lost. Put them in front of the new text if that happens in practice.
+    private func startAgainAfterLostTap(locale: String) {
+        guard let old = recognition else {
             return
         }
-        recognition = Recognition(recognizer: recognizer, request: request, task: task, continuation: continuation)
+        recognition = nil
+        old.isOver.withLock { $0 = true }
+        old.request.endAudio()
+        old.task.cancel()
+        startSoon(old.recognizer, locale: locale, sendingTo: old.continuation)
     }
 
     public func cancel() {
-        waitForRecognizer?.cancel()
-        waitForRecognizer = nil
+        waitForStart?.cancel()
+        waitForStart = nil
         guard let recognition else {
             return
         }
@@ -129,9 +170,13 @@ public final class SystemTranscriber: Transcriber {
     /// Made outside the main actor on purpose. iOS calls the handler on `recognizer.queue`, and the handler
     /// reads the result there. Only the text and `isFinal`, which are Sendable, go into the stream.
     private nonisolated static func resultHandler(
-        sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation
+        sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation,
+        until isOver: OSAllocatedUnfairLock<Bool>
     ) -> @Sendable (SFSpeechRecognitionResult?, (any Error)?) -> Void {
         { result, error in
+            guard !isOver.withLock({ $0 }) else {
+                return
+            }
             if let result {
                 let text = result.bestTranscription.formattedString
                 if result.isFinal {

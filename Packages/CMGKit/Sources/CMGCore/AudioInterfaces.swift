@@ -27,6 +27,8 @@ public enum AudioRouteChangeReason: Sendable, Hashable {
 /// Something that happened to the audio session.
 public enum AudioSessionEvent: Sendable, Equatable {
     case routeChanged(AudioRoute, reason: AudioRouteChangeReason)
+    /// A microphone appeared or went away. The route may be the same, for example when iOS lists the glasses late.
+    case inputsChanged
     /// Another app or a phone call took the audio. iOS has deactivated our session.
     case interruptionBegan
     /// The interruption ended. `shouldResume` is iOS's hint that the app may start audio again.
@@ -61,6 +63,10 @@ public protocol AudioSessionManaging: Sendable {
     /// activates the session and prefers the Bluetooth HFP microphone when one exists.
     /// Returns the route after activation.
     func activate(mode: AudioSessionMode) async throws -> AudioRoute
+
+    /// Asks iOS for the Bluetooth HFP microphone when the active session uses another one and the glasses are there.
+    /// Returns the route now. iOS may change it a moment later, and then sends a route change.
+    func preferBluetoothInput() async -> AudioRoute
 
     /// Deactivates the session, so other apps can play again at full quality.
     /// Throws when iOS refuses, for example while audio input or output still runs.

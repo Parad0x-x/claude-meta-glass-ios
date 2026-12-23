@@ -86,7 +86,7 @@ struct AudioEngineControllerInputBusTests {
         let controller = AudioEngineController()
         try controller.inputBusTap.claim(.recording)
         #expect(throws: AudioEngineError.inputInUse) {
-            try controller.startInputTap { _ in }
+            try controller.startInputTap({ _ in }, onLost: {})
         }
         #expect(controller.inputBusTap.owner == .recording)
     }

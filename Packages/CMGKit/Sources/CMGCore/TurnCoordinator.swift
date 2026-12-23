@@ -475,8 +475,8 @@ public final class TurnCoordinator {
             // The voice and the recogniser of the running turn are dead, and the session is gone, as after an interruption.
             stopTurn(because: .interrupted)
             speaker.rebuild()
-        case .routeChanged, .interruptionEnded:
-            // A new device or another route change does not stop the turn. After an interruption
+        case .routeChanged, .inputsChanged, .interruptionEnded:
+            // A new device or another route change does not stop the turn. `VoiceSession` looks for the glasses. After an interruption
             // the user starts a new turn, so its end changes nothing either.
             break
         }

@@ -97,6 +97,17 @@ public struct AudioRoute: Sendable, Hashable {
         available.first { $0.kind == .bluetoothHFP }
     }
 
+    /// The input to ask iOS for, or nil when nothing has to change: the route has an HFP microphone already, or there is none.
+    ///
+    /// - Parameter askedFor: The ID of the input that iOS still remembers from the last request. It is not asked for
+    ///   again, because every request can cause a route change, and a route change leads here.
+    public func inputToAskFor(among available: [AudioPort], askedFor: String?) -> AudioPort? {
+        guard !hasBluetoothHFPInput, let glasses = Self.preferredInput(among: available), glasses.id != askedFor else {
+            return nil
+        }
+        return glasses
+    }
+
     private static func summary(of ports: [AudioPort]) -> String {
         ports.isEmpty ? "none" : ports.map(\.summary).joined(separator: ", ")
     }

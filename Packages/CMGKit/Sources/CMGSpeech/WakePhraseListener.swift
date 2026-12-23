@@ -38,10 +38,6 @@ public final class WakePhraseListener: TriggerSource {
         self.engine = engine
         self.locale = locale
         self.segment = segment
-        // A route change rebuilds the engine without the tap, and armed mode stays on, so nobody else starts the listener again.
-        engine.onInputTapLost = { [weak self] in
-            self?.listenAgainAfterLostTap()
-        }
     }
 
     public func start() {
@@ -90,7 +86,10 @@ public final class WakePhraseListener: TriggerSource {
             }
         })
         do {
-            try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request)))
+            // A route change rebuilds the engine without the tap, and armed mode stays on, so nobody else starts the listener again.
+            try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request)), onLost: { [weak self] in
+                self?.listenAgainAfterLostTap()
+            })
         } catch {
             status = "microphone tap refused: \(error)"
             // The engine is between routes, or the audio check records. Try again soon.
@@ -134,7 +133,6 @@ public final class WakePhraseListener: TriggerSource {
         ran < .seconds(2) ? .seconds(5) : .milliseconds(300)
     }
 
-    /// During a turn the lost tap is the transcriber's, and `isWanted` is false.
     private func listenAgainAfterLostTap() {
         guard isWanted else {
             return

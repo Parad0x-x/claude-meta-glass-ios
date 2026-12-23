@@ -51,4 +51,17 @@ struct AudioSessionManagerEventTests {
         var iterator = events.makeAsyncIterator()
         #expect(await iterator.next() == .mediaServicesReset)
     }
+
+    @available(iOS 26, *)
+    @Test func aNewMicrophoneRightAfterSubscribingArrives() async {
+        let events = AudioSessionManager().events
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.availableInputsChangeNotification,
+            object: AVAudioSession.sharedInstance()
+        )
+
+        var iterator = events.makeAsyncIterator()
+        #expect(await iterator.next() == .inputsChanged)
+    }
 }
