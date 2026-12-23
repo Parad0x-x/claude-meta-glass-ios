@@ -2,6 +2,7 @@ import AVFAudio
 import CMGAudio
 import CMGCore
 import Foundation
+import Observation
 import Speech
 
 /// Listens for "Hey Aternis" while armed mode is on, and sends `.wakePhrase` when it hears it.
@@ -11,6 +12,7 @@ import Speech
 /// The app starts it again when the turn has ended. A recognition is restarted every `segment`, and after it ends,
 /// so the text stays short and no time limit of the recogniser is reached.
 @MainActor
+@Observable
 public final class WakePhraseListener: TriggerSource {
     public let events: AsyncStream<TriggerKind>
     private let continuation: AsyncStream<TriggerKind>.Continuation
@@ -26,6 +28,10 @@ public final class WakePhraseListener: TriggerSource {
     /// Counts the recognitions, so a late result of an ended one is ignored.
     private var generation = 0
     private var startedAt = ContinuousClock.now
+    /// What the listener does now, for the Home screen. It shows why the phrase is missed on a real phone.
+    public private(set) var status = "off"
+    /// The last words the recogniser heard while listening for the phrase.
+    public private(set) var lastHeard = ""
 
     public init(engine: AudioEngineController, locale: @escaping @MainActor () -> String, segment: Duration = .seconds(50)) {
         (events, continuation) = AsyncStream.makeStream()
@@ -52,6 +58,7 @@ public final class WakePhraseListener: TriggerSource {
         }
         isWanted = false
         endRecognition()
+        status = "off"
     }
 
     private func listen() {
@@ -60,9 +67,13 @@ public final class WakePhraseListener: TriggerSource {
             return
         }
         // The first turn asks for the permission; until then there is nothing to listen with.
-        guard SFSpeechRecognizer.authorizationStatus() == .authorized,
-              let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale())), recognizer.isAvailable
-        else {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+            status = "waiting for speech permission (press Talk once)"
+            scheduleListen(after: .seconds(5))
+            return
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale())), recognizer.isAvailable else {
+            status = "speech recogniser unavailable for \(locale())"
             scheduleListen(after: .seconds(5))
             return
         }
@@ -72,14 +83,15 @@ public final class WakePhraseListener: TriggerSource {
         request.contextualStrings = ["Aternis", "Hey Aternis"]
         generation += 1
         let current = generation
-        let task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler { [weak self] heard, ended in
+        let task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler { [weak self] heard, ended, text, failure in
             Task { @MainActor in
-                self?.handle(heard: heard, ended: ended, generation: current)
+                self?.handle(heard: heard, ended: ended, text: text, failure: failure, generation: current)
             }
         })
         do {
             try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request)))
         } catch {
+            status = "microphone tap refused: \(error)"
             // The engine is between routes, or the audio check records. Try again soon.
             // The cancelled task still reports an error; the new generation ignores it, so it cannot shorten the wait.
             generation += 1
@@ -91,12 +103,19 @@ public final class WakePhraseListener: TriggerSource {
         self.request = request
         self.task = task
         startedAt = .now
+        status = request.requiresOnDeviceRecognition ? "listening (on device)" : "listening (Apple server)"
         scheduleListen(after: segment)
     }
 
-    private func handle(heard: Bool, ended: Bool, generation: Int) {
+    private func handle(heard: Bool, ended: Bool, text: String?, failure: String?, generation: Int) {
         guard isWanted, generation == self.generation else {
             return
+        }
+        if let text, !text.isEmpty {
+            lastHeard = text
+        }
+        if let failure {
+            status = "recogniser ended: \(failure)"
         }
         if heard {
             // Free the tap before the turn starts: the turn's transcriber needs it.
@@ -156,11 +175,12 @@ public final class WakePhraseListener: TriggerSource {
 
     /// Made outside the main actor on purpose. iOS calls it on the recogniser's queue. Only two Bools leave it.
     private nonisolated static func resultHandler(
-        _ report: @escaping @Sendable (_ heard: Bool, _ ended: Bool) -> Void
+        _ report: @escaping @Sendable (_ heard: Bool, _ ended: Bool, _ text: String?, _ failure: String?) -> Void
     ) -> @Sendable (SFSpeechRecognitionResult?, (any Error)?) -> Void {
         { result, error in
-            let heard = result.map { WakePhrase.isHeard(in: $0.bestTranscription.formattedString) } ?? false
-            report(heard, error != nil || result?.isFinal == true)
+            let text = result?.bestTranscription.formattedString
+            let heard = text.map(WakePhrase.isHeard(in:)) ?? false
+            report(heard, error != nil || result?.isFinal == true, text, error.map { "\($0.localizedDescription)" })
         }
     }
 }

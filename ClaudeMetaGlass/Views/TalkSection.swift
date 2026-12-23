@@ -1,4 +1,5 @@
 import CMGCore
+import CMGSpeech
 import SwiftUI
 
 /// The Milestone 3 part of the Home screen: the talk button, the live transcript, the answer,
@@ -9,6 +10,8 @@ struct TalkSection: View {
     /// The audio check. The talk button is off while it uses the microphone or holds the audio session,
     /// because the two cannot share them (ADR 0028).
     let audio: AudioCheck
+    /// Shown so a missed "Hey Aternis" can be explained on a real phone.
+    let wakePhrase: WakePhraseListener
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,6 +23,14 @@ struct TalkSection: View {
             }
             if let trigger = coordinator.lastTrigger {
                 Text("Last trigger: \(trigger.label)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text("Hey Aternis: \(wakePhrase.status)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !wakePhrase.lastHeard.isEmpty {
+                Text("Wake heard: \(wakePhrase.lastHeard)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

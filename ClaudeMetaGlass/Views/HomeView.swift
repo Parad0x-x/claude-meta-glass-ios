@@ -32,7 +32,7 @@ struct HomeView: View {
                 header
                 gatewayLine
                 armedLine
-                TalkSection(coordinator: coordinator, audio: audio)
+                TalkSection(coordinator: coordinator, audio: audio, wakePhrase: composition.wakePhrase)
                 audioCheck
             }
             .padding()

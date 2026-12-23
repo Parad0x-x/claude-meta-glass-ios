@@ -45,7 +45,7 @@ final class AppComposition {
     /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
     private let mediaButton = RemoteCommandTrigger()
     /// "Hey Aternis". It listens only while armed mode holds the audio and no turn runs.
-    private let wakePhrase: WakePhraseListener
+    let wakePhrase: WakePhraseListener
 
     init() {
         let settings = SettingsStore(defaults: .standard)
