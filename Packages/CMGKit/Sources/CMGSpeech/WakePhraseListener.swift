@@ -74,7 +74,8 @@ public final class WakePhraseListener: TriggerSource {
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale())), recognizer.isAvailable else {
             status = "speech recogniser unavailable for \(locale())"
-            scheduleListen(after: .seconds(5))
+            // A new recogniser is often unavailable only for a moment.
+            scheduleListen(after: .seconds(1))
             return
         }
         let request = SFSpeechAudioBufferRecognitionRequest()

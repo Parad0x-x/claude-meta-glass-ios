@@ -36,6 +36,8 @@ public final class SystemTranscriber: Transcriber {
 
     private let engine: AudioEngineController
     private var recognition: Recognition?
+    /// Waits for a recogniser that is not available yet. `cancel()` stops it.
+    private var waitForRecognizer: Task<Void, Never>?
 
     /// - Parameter engine: The app's one audio engine. Its input tap feeds the recogniser.
     public init(engine: AudioEngineController) {
@@ -46,10 +48,41 @@ public final class SystemTranscriber: Transcriber {
         // One recognition at a time: a new one ends the old one.
         cancel()
         let (stream, continuation) = AsyncThrowingStream<TranscriptUpdate, any Error>.makeStream()
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)), recognizer.isAvailable else {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else {
             continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
             return stream
         }
+        if recognizer.isAvailable {
+            start(recognizer, sendingTo: continuation)
+            return stream
+        }
+        // A new recogniser often reports itself unavailable for a moment, so a turn waits briefly before it fails.
+        waitForRecognizer = Task { [weak self] in
+            for _ in 0..<Self.availabilityChecks {
+                try? await Task.sleep(for: Self.availabilityInterval)
+                guard !Task.isCancelled else {
+                    return
+                }
+                if recognizer.isAvailable {
+                    self?.waitForRecognizer = nil
+                    self?.start(recognizer, sendingTo: continuation)
+                    return
+                }
+            }
+            self?.waitForRecognizer = nil
+            continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
+        }
+        return stream
+    }
+
+    /// How long a turn waits for an unavailable recogniser: 8 checks, 250 ms apart, 2 s in all.
+    static let availabilityChecks = 8
+    static let availabilityInterval = Duration.milliseconds(250)
+
+    private func start(
+        _ recognizer: SFSpeechRecognizer,
+        sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation
+    ) {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
@@ -64,13 +97,14 @@ public final class SystemTranscriber: Transcriber {
             // The stream finishes first, so the error that the cancelled task reports later is ignored.
             continuation.finish(throwing: error)
             task.cancel()
-            return stream
+            return
         }
         recognition = Recognition(recognizer: recognizer, request: request, task: task, continuation: continuation)
-        return stream
     }
 
     public func cancel() {
+        waitForRecognizer?.cancel()
+        waitForRecognizer = nil
         guard let recognition else {
             return
         }
