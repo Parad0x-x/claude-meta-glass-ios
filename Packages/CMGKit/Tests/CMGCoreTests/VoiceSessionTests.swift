@@ -35,7 +35,7 @@ struct VoiceSessionTests {
         await voice.endTurn(interrupted: false)
 
         // The engine stops before the session is released (ADR 0014).
-        #expect(log.entries == ["activate(default)", "engine.stop", "deactivate"])
+        #expect(log.entries == ["activate(default, mixed)", "engine.stop", "deactivate"])
         #expect(ownership.owner == nil)
     }
 
@@ -46,7 +46,7 @@ struct VoiceSessionTests {
         await voice.endTurn(interrupted: true)
 
         // iOS has already deactivated the session.
-        #expect(log.entries == ["activate(default)", "engine.stop"])
+        #expect(log.entries == ["activate(default, mixed)", "engine.stop"])
         #expect(ownership.owner == nil)
     }
 
@@ -62,7 +62,7 @@ struct VoiceSessionTests {
         clock.advance(by: .milliseconds(500))
 
         try await beginning.value
-        #expect(log.entries == ["activate(default)", "activate(default)", "activate(default)"])
+        #expect(log.entries == ["activate(default, mixed)", "activate(default, mixed)", "activate(default, mixed)"])
         #expect(ownership.owner == .voice)
     }
 
@@ -76,7 +76,7 @@ struct VoiceSessionTests {
         await #expect(throws: FakeAudioError(message: "no")) {
             try await beginning.value
         }
-        #expect(log.entries == Array(repeating: "activate(default)", count: 10))
+        #expect(log.entries == Array(repeating: "activate(default, mixed)", count: 10))
         #expect(clock.sleeperCount == 0)
         #expect(ownership.owner == nil)
     }

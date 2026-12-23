@@ -42,7 +42,7 @@ struct AudioCheckTests {
 
         #expect(log.entries == [
             "permission",
-            "activate(default)",
+            "activate(default, exclusive)",
             "cue(start)",
             "record(5.0 seconds)",
             "cue(confirm)",
@@ -80,8 +80,8 @@ struct AudioCheckTests {
         await check.setMode(.voiceChat)
         await check.runLoopbackTest()
 
-        #expect(log.entries.contains("activate(voiceChat)"))
-        #expect(!log.entries.contains("activate(default)"))
+        #expect(log.entries.contains("activate(voiceChat, exclusive)"))
+        #expect(!log.entries.contains("activate(default, exclusive)"))
     }
 
     @Test func deniedMicrophoneStopsBeforeTheSessionStarts() async {
@@ -98,7 +98,7 @@ struct AudioCheckTests {
 
         await check.runLoopbackTest()
 
-        #expect(log.entries == ["permission", "activate(default)"])
+        #expect(log.entries == ["permission", "activate(default, exclusive)"])
         guard case .failed(.sessionFailed) = check.phase else {
             Issue.record("Expected sessionFailed, got \(check.phase)")
             return
@@ -201,7 +201,7 @@ struct AudioCheckTests {
         #expect(check.mode == .standard)
         gate.open()
         await hold.value
-        #expect(log.entries == ["activate(default)"])
+        #expect(log.entries == ["activate(default, exclusive)"])
     }
 
     @Test func failedModeChangeKeepsTheHeldSessionAndTheOldMode() async {
@@ -293,7 +293,7 @@ struct AudioCheckTests {
 
         #expect(check.isSessionActive)
         #expect(check.route == Self.glassesRoute)
-        #expect(log.entries == ["activate(default)"])
+        #expect(log.entries == ["activate(default, exclusive)"])
     }
 
     @Test func releasingTheSessionDeactivatesIt() async {
@@ -301,7 +301,7 @@ struct AudioCheckTests {
         await check.setSessionActive(false)
 
         #expect(!check.isSessionActive)
-        #expect(log.entries == ["activate(default)", "deactivate"])
+        #expect(log.entries == ["activate(default, exclusive)", "deactivate"])
     }
 
     @Test func failedReleaseKeepsTheSessionActiveAndSaysSo() async {
@@ -355,7 +355,7 @@ struct AudioCheckTests {
         await check.setMode(.voiceChat)
 
         #expect(check.mode == .voiceChat)
-        #expect(log.entries == ["activate(default)", "activate(voiceChat)"])
+        #expect(log.entries == ["activate(default, exclusive)", "activate(voiceChat, exclusive)"])
     }
 
     @Test func changingTheModeWithoutASessionOnlyStoresIt() async {

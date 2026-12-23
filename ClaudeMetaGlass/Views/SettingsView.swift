@@ -139,8 +139,8 @@ struct SettingsView: View {
         } footer: {
             Text("""
             Keeps the microphone ready while the phone is locked, so a trigger can start a question. \
-            iOS shows the orange microphone dot, and the battery drains faster. Music of other apps pauses, and \
-            music that you start pauses armed mode.
+            iOS shows the orange microphone dot, and the battery drains faster. Music of other apps goes on, but \
+            the glasses play it at phone call quality. It pauses while Claude answers.
             """)
         }
     }

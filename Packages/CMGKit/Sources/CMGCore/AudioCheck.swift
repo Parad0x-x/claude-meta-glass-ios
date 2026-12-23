@@ -133,7 +133,7 @@ public final class AudioCheck {
         }
         if active {
             do {
-                route = try await session.activate(mode: mode)
+                route = try await session.activate(mode: mode, sharing: .exclusive)
                 isSessionActive = true
             } catch {
                 // `activate` throws before the session becomes active, so it stays inactive.
@@ -164,7 +164,7 @@ public final class AudioCheck {
             isChangingSession = false
         }
         do {
-            route = try await session.activate(mode: newMode)
+            route = try await session.activate(mode: newMode, sharing: .exclusive)
             mode = newMode
         } catch {
             phase = .failed(.sessionFailed(String(describing: error)))
@@ -196,7 +196,7 @@ public final class AudioCheck {
         let ownsSession = !isSessionActive
         if ownsSession {
             do {
-                route = try await session.activate(mode: mode)
+                route = try await session.activate(mode: mode, sharing: .exclusive)
             } catch {
                 return .failed(.sessionFailed(String(describing: error)))
             }

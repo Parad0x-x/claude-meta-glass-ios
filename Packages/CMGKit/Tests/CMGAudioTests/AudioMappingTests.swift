@@ -72,6 +72,12 @@ struct AudioMappingTests {
         #expect(AudioSessionEvent.interruption(userInfo: [AVAudioSessionInterruptionTypeKey: UInt(99)]) == nil)
     }
 
+    /// Both use the glasses microphone. Without `mixWithOthers`, iOS pauses the other apps (ADR 0043).
+    @Test func sharingMapsToApplesOptions() {
+        #expect(AudioSharing.mixed.appleOptions == [.allowBluetoothHFP, .mixWithOthers])
+        #expect(AudioSharing.exclusive.appleOptions == [.allowBluetoothHFP])
+    }
+
     @Test func sessionModesMapToApplesModes() {
         #expect(AudioSessionMode.standard.appleMode == .default)
         #expect(AudioSessionMode.voiceChat.appleMode == .voiceChat)

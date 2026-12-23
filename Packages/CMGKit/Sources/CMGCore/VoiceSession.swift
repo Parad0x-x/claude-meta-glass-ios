@@ -9,7 +9,7 @@ public enum ArmedState: Sendable, Equatable {
     case starting
     /// The session is active and the engine runs, so a trigger works while the phone is locked.
     case armed
-    /// A call, Siri or another app has the audio. Armed mode comes back when it ends (ADR 0040).
+    /// A call, Siri or another app has the audio. Armed mode comes back when it ends (ADR 0043).
     case paused
     /// The switch is on, but the app could not get or keep the audio. Opening the app tries again.
     case stopped(ArmedStop)
@@ -32,6 +32,8 @@ private struct SessionLostError: Error, CustomStringConvertible {
 
 /// Owns the life of the audio session for voice. `TurnCoordinator` asks it to begin and to end a turn, and
 /// does not call the audio session itself (ADR 0034). See "Audio session" in docs/PLAN.md.
+///
+/// Music of other apps plays on while the user asks, and pauses for the answer (ADR 0043).
 ///
 /// - On demand: the session is active only while a turn runs, so music keeps its normal quality between turns.
 /// - Armed: the session stays active and the engine keeps running between turns. iOS then keeps the app awake
@@ -66,12 +68,16 @@ public final class VoiceSession {
     @ObservationIgnored private var isTurnRunning = false
     /// True while our session is active, as far as the app knows.
     @ObservationIgnored private var isSessionHeld = false
+    /// What the held session does to the audio of other apps. Nil after iOS refused a change: nobody knows what it kept.
+    @ObservationIgnored private var sharing: AudioSharing?
     /// True from the start of an interruption until its end, or until iOS gives the session back.
     @ObservationIgnored private var isInterrupted = false
     /// How often iOS has taken the session away. A step that waits for iOS compares it before and after the wait.
     @ObservationIgnored private var lossCount = 0
     /// The ID of the microphone that the engine was built for.
     @ObservationIgnored private var microphoneID: String?
+    /// True after the engine stopped in the middle of its work, until a turn has started it again.
+    @ObservationIgnored private var isEngineMissing = false
     /// iOS ends the app when the user takes the permission away, so a yes stays true.
     @ObservationIgnored private var isMicrophoneAllowed = false
     /// The last change of the session. The next one waits for it.
@@ -100,7 +106,7 @@ public final class VoiceSession {
         self.clock = clock
         self.now = now
         engine.onEngineStopped = { [weak self] in
-            self?.keepArmed()
+            self?.engineStopped()
         }
     }
 
@@ -135,20 +141,10 @@ public final class VoiceSession {
 
     /// Tries again when armed mode is on but has lost the audio. Call it when the app comes to the foreground.
     ///
-    /// While armed mode is paused and another app plays, it does nothing: to open the app is not a request to stop
-    /// the music (ADR 0040). A trigger is one, and the turn then takes the audio.
+    /// Music goes on, because armed mode mixes with it (ADR 0043). During a call iOS refuses, and the end of the call arms again.
     public func rearmIfNeeded() async {
         switch armedState {
-        case .paused:
-            let lossesBefore = lossCount
-            guard await !session.isOtherAudioPlaying() else {
-                return
-            }
-            // During the wait a call can begin, or armed mode can come back by itself.
-            guard lossCount == lossesBefore, armedState == .paused else {
-                return
-            }
-        case .stopped:
+        case .paused, .stopped:
             break
         case .off, .starting, .armed:
             return
@@ -179,7 +175,7 @@ public final class VoiceSession {
                 engine.stop()
             }
         case .interruptionEnded:
-            // `shouldResume` is only a hint, and the app has no better moment to try (ADR 0040).
+            // `shouldResume` is only a hint, and the app has no better moment to try (ADR 0043).
             isInterrupted = false
             guard isOn, !isTurnRunning else {
                 // The end of the turn arms again.
@@ -211,7 +207,17 @@ public final class VoiceSession {
         }
     }
 
-    /// Starts the engine again after iOS stopped it, when armed mode needs it. A turn looks after the engine itself.
+    /// iOS stopped the engine, for example because the sharing or the route changed.
+    private func engineStopped() {
+        isEngineMissing = true
+        if isTurnRunning {
+            keepEngineDuringTurn()
+        } else {
+            keepArmed()
+        }
+    }
+
+    /// Looks for the glasses, and starts the engine again when it does not run, when armed mode needs them.
     private func keepArmed() {
         guard armedState == .armed, !isTurnRunning else {
             return
@@ -343,6 +349,10 @@ public final class VoiceSession {
                 }
                 return .success(())
             } catch {
+                // A session that armed mode still holds must not stay active when armed mode stops below.
+                if !Task.isCancelled {
+                    await self.releaseSession()
+                }
                 return .failure(error)
             }
         }
@@ -361,6 +371,27 @@ public final class VoiceSession {
         throw error
     }
 
+    /// Pauses the audio of other apps before the answer is spoken. It stays paused for the follow-up questions, until the
+    /// turn ends (ADR 0043). Does nothing when no other app plays.
+    ///
+    /// iOS can refuse, because in the background only the "Now Playing" app may pause others. The answer then plays over the music.
+    func beginAnswer() async {
+        await inOrder {
+            // A call can begin during each wait. It has stopped the turn, so there is nothing to do.
+            guard await self.session.isOtherAudioPlaying(), self.isSessionHeld, self.sharing != .exclusive else {
+                return
+            }
+            do {
+                try await self.holdSession(.exclusive)
+            } catch {
+                if self.isSessionHeld {
+                    try? await self.holdSession(.mixed)
+                }
+            }
+            self.keepEngineDuringTurn()
+        }.value
+    }
+
     /// Releases what the turn used, or keeps it for armed mode.
     ///
     /// - Parameter interrupted: True when an interruption stopped the turn. iOS has deactivated the session then.
@@ -368,7 +399,7 @@ public final class VoiceSession {
         await inOrder {
             self.isTurnRunning = false
             if self.isOn {
-                self.keepAfterTurn()
+                await self.keepAfterTurn()
             } else {
                 // After an interruption there is no session left to release, also when the app did not see the event.
                 if interrupted {
@@ -381,21 +412,35 @@ public final class VoiceSession {
         }.value
     }
 
-    /// The end of a turn in armed mode. The first attempt runs here. The retries do not hold up the end of the turn.
-    private func keepAfterTurn() {
-        if isSessionHeld, isMicrophoneAllowed {
-            do {
-                try engine.keepRunning()
-                setState(.armed)
-                return
-            } catch {
-                requestArming()
-                return
+    /// The end of a turn in armed mode.
+    ///
+    /// The session is released only when it may have paused other apps, because only that lets them play on. Without music
+    /// it stays active and the engine keeps running: iOS may refuse a new recording while the phone is locked (ADR 0043).
+    private func keepAfterTurn() async {
+        if !isSessionHeld || sharing != .mixed {
+            if armedState == .armed {
+                // The wake phrase listener waits for `.armed`, so it does not start an engine without a session.
+                setState(.starting)
             }
+            engine.stop()
+            await deactivateWhenHeld()
         }
-        engine.stop()
-        // During an interruption this does nothing. Its end arms again.
+        // The end of the turn does not wait for it. During an interruption it does nothing, and its end arms again.
         requestArming()
+    }
+
+    /// Starts the engine again in the middle of a turn. While the gateway thinks nothing plays, and in the background iOS
+    /// suspends an app without a running engine: the answer would never come.
+    private func keepEngineDuringTurn() {
+        guard isSessionHeld, isEngineMissing else {
+            return
+        }
+        do {
+            try engine.keepRunning()
+            isEngineMissing = false
+        } catch {
+            // The input may have no format while the route changes. The next route change, cue or question tries again.
+        }
     }
 
     /// Looks for the glasses while a turn runs.
@@ -404,21 +449,24 @@ public final class VoiceSession {
             guard self.isTurnRunning, self.isSessionHeld else {
                 return
             }
-            // It throws only when a call has taken the session. Then the turn has stopped already.
-            try? await self.holdSession()
+            // It throws when a call has taken the session. Then the turn has stopped already.
+            try? await self.holdSession(self.sharing ?? .mixed)
+            self.keepEngineDuringTurn()
         }
     }
 
     // MARK: The session
 
-    /// Activates the session when it is not active, or when `again` is true. Otherwise it only looks for the glasses.
-    /// The engine then follows the microphone (ADR 0042).
-    private func holdSession(again: Bool = false) async throws {
+    /// Activates the session, or changes its sharing. When it is active like that already, and `again` is false, it only
+    /// looks for the glasses. The engine then follows the microphone (ADR 0042).
+    private func holdSession(_ newSharing: AudioSharing, again: Bool = false) async throws {
         let lossesBefore = lossCount
-        let route = if isSessionHeld, !again {
-            await session.preferBluetoothInput()
+        let route: AudioRoute
+        if isSessionHeld, sharing == newSharing, !again {
+            route = await session.preferBluetoothInput()
         } else {
-            try await session.activate(mode: .standard)
+            sharing = nil
+            route = try await session.activate(mode: .standard, sharing: newSharing)
         }
         // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
         guard lossCount == lossesBefore else {
@@ -426,6 +474,7 @@ public final class VoiceSession {
         }
         isSessionHeld = true
         isInterrupted = false
+        sharing = newSharing
         follow(route)
     }
 
@@ -438,19 +487,20 @@ public final class VoiceSession {
         }
         if microphoneID != nil {
             engine.stop()
+            isEngineMissing = true
         }
         microphoneID = current
     }
 
     /// Activates the session when it is not active, and starts the engine when asked to. After an engine that did not
-    /// start, it activates the session again: iOS may have taken it away with no event (ADR 0040).
+    /// start, it activates the session again: iOS may have taken it away with no event (ADR 0043).
     /// Throws the last error after the last attempt, or `CancellationError` when the task is cancelled while it waits.
     private func takeSession(startsEngine: Bool) async throws {
         var attempt = 1
         var hasEngineFailed = false
         while true {
             do {
-                try await holdSession(again: hasEngineFailed)
+                try await holdSession(.mixed, again: hasEngineFailed)
                 if startsEngine {
                     try Task.checkCancellation()
                     // Stays true only when the next line throws. `isSessionHeld` stays as it is, so that the session

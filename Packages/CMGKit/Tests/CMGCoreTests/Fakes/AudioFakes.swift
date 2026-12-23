@@ -49,7 +49,9 @@ final class FakeAudioSession: AudioSessionManaging {
     /// When set, `preferBluetoothInput()` waits at this gate.
     var preferGate: Gate?
     var activationError: FakeAudioError?
-    /// When set, `activate(mode:)` waits at this gate after logging the call.
+    /// The error of an `exclusive` activation only: iOS does not let the app pause others.
+    var exclusiveError: FakeAudioError?
+    /// When set, `activate(mode:sharing:)` waits at this gate after logging the call.
     var activationGate: Gate?
     /// When set, `deactivate()` waits at this gate after logging the call.
     var deactivationGate: Gate?
@@ -86,13 +88,13 @@ final class FakeAudioSession: AudioSessionManaging {
         return otherAudioPlays
     }
 
-    func activate(mode: AudioSessionMode) async throws -> AudioRoute {
-        log.append("activate(\(mode.rawValue))")
+    func activate(mode: AudioSessionMode, sharing: AudioSharing) async throws -> AudioRoute {
+        log.append("activate(\(mode.rawValue), \(sharing.rawValue))")
         if let activationGate {
             await activationGate.wait()
         }
-        if let activationError {
-            throw activationError
+        if let error = activationError ?? (sharing == .exclusive ? exclusiveError : nil) {
+            throw error
         }
         return routeAfterActivation
     }

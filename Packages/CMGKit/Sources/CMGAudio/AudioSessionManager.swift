@@ -77,10 +77,14 @@ public final class AudioSessionManager: AudioSessionManaging {
         session.secondaryAudioShouldBeSilencedHint
     }
 
-    public func activate(mode: AudioSessionMode) async throws -> AudioRoute {
-        // `.allowBluetoothHFP` is the current name. Before the iOS 26 SDK it was `.allowBluetooth`.
-        try session.setCategory(.playAndRecord, mode: mode.appleMode, options: [.allowBluetoothHFP])
-        try session.setActive(true)
+    public func activate(mode: AudioSessionMode, sharing: AudioSharing) async throws -> AudioRoute {
+        do {
+            try session.setCategory(.playAndRecord, mode: mode.appleMode, options: sharing.appleOptions)
+            try session.setActive(true)
+        } catch {
+            Self.logger.error("Activating the audio session (\(sharing.rawValue)) failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
         // A new activation asks again, also when iOS still remembers the last request.
         askForBluetoothHFPInput(askedFor: nil)
         return AudioRoute(session.currentRoute)

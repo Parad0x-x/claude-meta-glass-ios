@@ -184,7 +184,7 @@ public final class TurnCoordinator {
     /// use went away, for example the glasses were folded) stops a running turn at once: "a phone call
     /// always wins". A restart of the media services of iOS stops it too, because every audio object of the turn is dead
     /// then. Every other event changes nothing for a turn. A stopped turn never resumes. `VoiceSession` gets
-    /// every event after that, because armed mode comes back after an interruption (ADR 0040).
+    /// every event after that, because armed mode comes back after an interruption (ADR 0043).
     public func observeAudioSession() async {
         // Subscribe before anything else, so no event is lost.
         let events = voice.events
@@ -360,7 +360,9 @@ public final class TurnCoordinator {
         // The request starts now, not later when the task runs. Only the task holds the stream,
         // so the stream is released when the task ends.
         let task = Task { [events = gateway.startTurn(request)] in
-            await readAnswer(from: events)
+            // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
+            await voice.beginAnswer()
+            return await readAnswer(from: events)
         }
         answerTask = task
         defer {
@@ -441,7 +443,7 @@ public final class TurnCoordinator {
 
     /// Speaks one sentence and returns when it has been spoken.
     /// Does nothing when the turn was stopped: after a press of the button, an interruption or a lost route,
-    /// nothing more is spoken (ADR 0040). The stop can come while iOS starts the session, before this call.
+    /// nothing more is spoken (ADR 0043). The stop can come while iOS starts the session, before this call.
     private func speak(_ sentence: String) async {
         guard !Task.isCancelled else {
             return

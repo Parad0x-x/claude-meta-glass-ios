@@ -199,7 +199,7 @@ private extension ArmedState {
     var advice: String? {
         switch self {
         case .off, .starting, .armed: nil
-        case .paused: "It comes back when the call or the other audio ends. To talk while music plays, press Talk."
+        case .paused: "It comes back when the call or the other audio ends. If not, leave the app and open it again."
         case .stopped(.microphoneDenied): "The microphone is not allowed. Allow it in the Settings app."
         case .stopped(.audioInUse): "The audio check uses the audio. Turn it off."
         case let .stopped(.refused(error)): "Leave the app and open it again to restart it. iOS said: \(error)"

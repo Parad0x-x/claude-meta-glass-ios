@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct TurnCoordinatorInterruptionTests {
     /// The calls of a turn until the transcriber starts.
-    private static let startCalls = ["permission", "speech-permission", "activate(default)", "cue(start)", "transcribe(en-US)"]
+    private static let startCalls = ["permission", "speech-permission", "activate(default, mixed)", "cue(start)", "transcribe(en-US)"]
     /// The calls of a turn until the question "Hello" is sent.
     private static let askCalls = startCalls + ["transcriber.cancel", "cue(confirm)", "startTurn(Hello)"]
     /// The first sentence of the answer that `startSpeaking()` sends.
@@ -166,9 +166,9 @@ struct TurnCoordinatorInterruptionTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0040).
+        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0043).
         // The turn never got the session, so no engine runs and nothing is released.
-        #expect(log.entries == ["permission", "activate(default)", "speaker.stop"])
+        #expect(log.entries == ["permission", "activate(default, mixed)", "speaker.stop"])
         #expect(speaker.sentences.isEmpty)
         // The permission was denied before the interruption, so its failure stays on the screen.
         #expect(coordinator.failure == .microphoneDenied)

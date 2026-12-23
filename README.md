@@ -243,7 +243,7 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
     - Expected: "A token is saved" (the new token replaced the old one). "Gateway: reachable" stays, because the health check sends no token.
 19. Start music in another app. Press "Talk" and ask a question.
     - Expected: after the confirm sound you hear "The gateway token is wrong. Check it in Settings." The same sentence shows in red on the screen. The state goes back to "idle". The app does not listen again.
-    - Check that music returns to normal quality after the error sentence. The music pauses during the turn. If it does not play again by itself after the turn, start it again. Write down if it plays at call quality (thin and muffled).
+    - Check that music returns to normal quality after the error sentence. The music plays on at call quality (thin and muffled) while you ask, and pauses after the confirm sound. If it does not play again by itself after the turn, write that down and start it again.
 20. Stop the music. Open Settings. Enter the right token, tap "Save token", and tap "Done".
 21. Press "Talk" and ask a question.
     - Expected: you hear the answer again. The new token worked at once, with no restart of the app.
@@ -355,11 +355,12 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 
 ### F. Music and battery
 
-17. With armed mode on, start music in another app. Then open Claude Meta Glass and look at the line of armed mode.
-    - Expected: the music goes on, and the line says "Armed mode: paused by a call or another app" ([ADR 0040](docs/adr/0040-interruptions-resets-and-other-audio.md)).
-    - Pause the music. If the line does not change by itself, leave the app and open it again. Expected: "Armed since" with a new time. Then start the music again for the next step.
-18. Lock the phone while the music plays. Use the trigger and wait 10 seconds. Then stop the music.
-    - The expected result is not known. iOS may refuse the audio, because the music app is the "Now Playing" app. Then you hear nothing, and the question is lost. Write down what you hear, if the music pauses, and what the line of armed mode says after you stop the music.
+17. With armed mode on and the phone unlocked, start music in another app. Then open Claude Meta Glass and look at the line of armed mode.
+    - Expected: the music goes on, at call quality (thin and muffled), and the line still says "Armed since" with the old time ([ADR 0043](docs/adr/0043-music-pauses-only-for-the-answer.md)).
+    - Say "Hey Aternis" and ask a short question. Expected: the music plays on while you ask, and pauses before the answer. When the answer is finished, say nothing until the end sound. Expected: the music plays on, and "Hey Aternis:" says "listening" again.
+18. Lock the phone while the music plays, and do the same again. Wait 10 seconds and ask one more question.
+    - The expected result is not known, because iOS has stricter rules for a locked phone. Write down three things: does the music pause or does the answer play over it, does the music play on after the turn, and does the second question work. If it does not, open the app and write down what the line of armed mode says.
+    - Tap once on the touchpad while the music plays. Write down if it starts a question or controls the music. Then stop the music.
 19. Write down the battery level of the phone and of the glasses. Leave armed mode on for one hour with the phone locked and the glasses on. Write down both levels again.
 20. Turn on armed mode, if it is not on. Open the Settings app of iOS, then Developer, and tap "Reset Media Services". This restarts the audio of the whole phone. Wait 10 seconds. Open the app and ask a short question with the trigger.
     - Expected: "Armed since" with a new time, then the start sound and the answer. If the Settings app has no such button, skip this step.
@@ -410,8 +411,8 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
 | "Mic:" returns to the glasses after they were folded and unfolded with armed mode on, and "Hey Aternis" is heard through them | 4 | Not tested yet |
-| Music with armed mode on: does it pause armed mode, does the music go on when the app is opened, and does armed mode come back when the music stops? | 4 | Not tested yet |
-| Trigger while music plays, phone locked, armed mode on: does a question start, or is it lost? | 4 | Not tested yet |
+| Music with armed mode on, phone unlocked: does it play on while you ask, pause for the answer, and play on after the turn? Does "Hey Aternis" work again after that? | 4 | Not tested yet |
+| The same with the phone locked. Does the music pause, or does the answer play over it? Does a second question work? | 4 | Not tested yet |
 | Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |
 | Armed mode and the voice work again after "Reset Media Services" in the Settings app | 4 | Not tested yet |
 | Does the photo upload go over mobile data while the phone is on the glasses' Wi-Fi? | 5 | Not tested yet |

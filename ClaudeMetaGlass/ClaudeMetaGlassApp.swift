@@ -86,7 +86,7 @@ final class AppComposition {
     }
 
     /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
-    /// because a trigger can start the app without that screen (ADR 0040).
+    /// because a trigger can start the app without that screen (ADR 0043).
     private func observeAudioSession() {
         Task { [audioCheck] in
             await audioCheck.observeSession()
@@ -144,8 +144,7 @@ final class AppComposition {
         }
     }
 
-    /// Starts armed mode when the setting is on, or starts it again after it lost the audio. Music that paused it
-    /// goes on (ADR 0040).
+    /// Starts armed mode when the setting is on, or starts it again after it lost the audio. Music goes on (ADR 0043).
     /// Call it when the app comes to the screen: iOS lets an app start to record only then (ADR 0035).
     func followArmedSetting() async {
         guard settings.isArmedModeOn else {

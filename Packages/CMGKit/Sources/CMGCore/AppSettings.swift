@@ -61,7 +61,7 @@ public final class SettingsStore: @unchecked Sendable {
     }
 
     /// True when the user turned armed mode on (ADR 0035). It is off until then, because it costs battery
-    /// and pauses the music of other apps. The app arms again when it opens and this is true.
+    /// and music plays at call quality. The app arms again when it opens and this is true.
     public var isArmedModeOn: Bool {
         get { defaults.bool(forKey: Key.armedMode) }
         set { defaults.set(newValue, forKey: Key.armedMode) }

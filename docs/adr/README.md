@@ -47,6 +47,7 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0037](0037-app-intent-background-or-foreground.md) | The App Intent works in the background when it can, and opens the app when it must | Accepted |
 | [0038](0038-media-button-trigger-only-while-armed.md) | The media button is a trigger only while armed mode is on | Superseded by [0041](0041-only-a-sure-press-of-a-media-button-counts.md) |
 | [0039](0039-every-turn-waits-for-the-audio.md) | Every turn waits up to 5 seconds for the audio, also on demand | Accepted |
-| [0040](0040-interruptions-resets-and-other-audio.md) | Interruptions, resets and music: when the turn stops and when armed mode comes back | Accepted |
+| [0040](0040-interruptions-resets-and-other-audio.md) | Interruptions, resets and music: when the turn stops and when armed mode comes back | Superseded by [0043](0043-music-pauses-only-for-the-answer.md) |
 | [0041](0041-only-a-sure-press-of-a-media-button-counts.md) | Only a media command that is always a press starts a question | Accepted |
 | [0042](0042-the-engine-follows-the-glasses-microphone.md) | Look for the glasses microphone after every route change, and build the engine again for it | Accepted |
+| [0043](0043-music-pauses-only-for-the-answer.md) | Music plays on while the app listens, and pauses only for the answer | Accepted |

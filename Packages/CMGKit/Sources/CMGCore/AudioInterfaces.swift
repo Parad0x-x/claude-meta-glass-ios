@@ -10,6 +10,15 @@ public enum AudioSessionMode: String, Sendable, CaseIterable {
     case voiceChat
 }
 
+/// What happens to the audio of other apps, for example music, while our session is active (ADR 0043).
+/// The microphone is the same in both: the glasses over Bluetooth HFP.
+public enum AudioSharing: String, Sendable, CaseIterable {
+    /// Other apps play on, at call quality in the glasses. Music that starts does not interrupt our session.
+    case mixed
+    /// Other apps pause. They play on when our session is deactivated.
+    case exclusive
+}
+
 /// Why iOS changed the audio route. The values follow Apple's `AVAudioSession.RouteChangeReason`.
 public enum AudioRouteChangeReason: Sendable, Hashable {
     case unknown
@@ -56,13 +65,14 @@ public protocol AudioSessionManaging: Sendable {
     /// The route iOS uses now, also when the session is not active.
     func currentRoute() async -> AudioRoute
 
-    /// True while another app plays audio that stops when our session goes active, for example music.
+    /// True while another app plays audio that an `exclusive` session pauses, for example music.
     func isOtherAudioPlaying() async -> Bool
 
     /// Sets the category for recording and playback with Bluetooth HFP, sets the mode,
     /// activates the session and prefers the Bluetooth HFP microphone when one exists.
+    /// On an active session it changes only the mode and the sharing.
     /// Returns the route after activation.
-    func activate(mode: AudioSessionMode) async throws -> AudioRoute
+    func activate(mode: AudioSessionMode, sharing: AudioSharing) async throws -> AudioRoute
 
     /// Asks iOS for the Bluetooth HFP microphone when the active session uses another one and the glasses are there.
     /// Returns the route now. iOS may change it a moment later, and then sends a route change.

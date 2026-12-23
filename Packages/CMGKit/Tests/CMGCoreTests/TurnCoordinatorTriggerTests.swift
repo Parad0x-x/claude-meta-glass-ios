@@ -111,7 +111,7 @@ struct TurnCoordinatorTriggerTests {
 
         await waitUntil { coordinator.state == .idle }
 
-        #expect(!log.entries.contains("activate(default)"))
+        #expect(!log.entries.contains("activate(default, mixed)"))
         #expect(ownership.owner == nil)
     }
 

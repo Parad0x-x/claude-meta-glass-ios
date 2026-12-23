@@ -1,7 +1,7 @@
 # 0040. Interruptions, resets and music: when the turn stops and when armed mode comes back
 
 - Date: 2026-12-19
-- Status: Accepted
+- Status: Superseded by [0043](0043-music-pauses-only-for-the-answer.md)
 - Supersedes [0036](0036-interruptions-and-lost-routes-in-milestone-4.md)
 
 ## Context

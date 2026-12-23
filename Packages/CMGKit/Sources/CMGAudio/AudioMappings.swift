@@ -83,6 +83,16 @@ extension AudioSessionEvent {
     }
 }
 
+extension AudioSharing {
+    /// `.allowBluetoothHFP` is the current name. Before the iOS 26 SDK it was `.allowBluetooth`.
+    var appleOptions: AVAudioSession.CategoryOptions {
+        switch self {
+        case .mixed: [.allowBluetoothHFP, .mixWithOthers]
+        case .exclusive: [.allowBluetoothHFP]
+        }
+    }
+}
+
 extension AudioSessionMode {
     var appleMode: AVAudioSession.Mode {
         switch self {

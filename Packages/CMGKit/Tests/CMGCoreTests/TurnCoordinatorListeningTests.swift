@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct TurnCoordinatorListeningTests {
     /// The calls of a turn until the transcriber starts.
-    private static let startCalls = ["permission", "speech-permission", "activate(default)", "cue(start)", "transcribe(en-US)"]
+    private static let startCalls = ["permission", "speech-permission", "activate(default, mixed)", "cue(start)", "transcribe(en-US)"]
 
     private let log = CallLog()
     private let session: FakeAudioSession
@@ -333,7 +333,7 @@ struct TurnCoordinatorListeningTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == ["permission", "speech-permission", "activate(default)", "speaker.stop", "engine.stop", "deactivate"])
+        #expect(log.entries == ["permission", "speech-permission", "activate(default, mixed)", "speaker.stop", "engine.stop", "deactivate"])
     }
 
     @Test func triggerWhileTheSessionStartsSpeaksNoDeniedPermission() async {
@@ -348,7 +348,7 @@ struct TurnCoordinatorListeningTests {
 
         await waitUntil { coordinator.state == .idle }
         // The user stopped the turn, so the sentence of the denied permission is not spoken.
-        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "engine.stop", "deactivate"])
+        #expect(log.entries == ["permission", "activate(default, mixed)", "speaker.stop", "engine.stop", "deactivate"])
         #expect(speaker.sentences.isEmpty)
         #expect(coordinator.failure == .microphoneDenied)
     }
@@ -366,7 +366,7 @@ struct TurnCoordinatorListeningTests {
         await waitUntil { coordinator.state == .idle }
         #expect(log.entries == [
             "permission",
-            "activate(default)",
+            "activate(default, mixed)",
             "speak(\(TurnFailure.microphoneDenied.spokenSentence))",
             "speaker.wait",
             "speaker.stop",
@@ -389,7 +389,7 @@ struct TurnCoordinatorListeningTests {
         #expect(log.entries == [
             "permission",
             "speech-permission",
-            "activate(default)",
+            "activate(default, mixed)",
             "speak(\(TurnFailure.speechDenied.spokenSentence))",
             "speaker.wait",
         ])
@@ -409,7 +409,7 @@ struct TurnCoordinatorListeningTests {
         await waitUntil { coordinator.state == .idle }
         #expect(log.entries == [
             "permission",
-            "activate(default)",
+            "activate(default, mixed)",
             "speak(\(TurnFailure.microphoneDenied.spokenSentence))",
             "speaker.wait",
             "engine.stop",
@@ -450,7 +450,7 @@ struct TurnCoordinatorListeningTests {
 
         await waitUntil { coordinator.state == .idle }
         // Nothing can be spoken without an active session.
-        #expect(log.entries == ["permission", "speech-permission"] + Array(repeating: "activate(default)", count: 10))
+        #expect(log.entries == ["permission", "speech-permission"] + Array(repeating: "activate(default, mixed)", count: 10))
         #expect(coordinator.failure == .audio(String(describing: error)))
     }
 
@@ -464,7 +464,7 @@ struct TurnCoordinatorListeningTests {
         await waitUntil { coordinator.state == .idle }
         #expect(coordinator.failure == nil)
         #expect(clock.sleeperCount == 0)
-        #expect(log.entries.filter { $0 == "activate(default)" }.count == 1)
+        #expect(log.entries.filter { $0 == "activate(default, mixed)" }.count == 1)
     }
 
     // MARK: Audio session
