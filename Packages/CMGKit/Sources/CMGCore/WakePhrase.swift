@@ -6,9 +6,10 @@ import Foundation
 public enum WakePhrase {
     static let name = "aternis"
     private static let leads: Set<String> = ["hey", "hi", "ok", "okay"]
-    /// Other words Apple's recogniser writes for the name. "turnus" is "turn us". They count only after "hey" or "hi".
+    /// Other words Apple's recogniser writes for the name. "turnus" is "turn us". They count only after "hey" or "hi", or
+    /// two in a row: Apple also writes "attorney attorney" for the whole phrase. Alone they are ordinary words.
     /// Add a spelling here when the Home screen shows one that was missed.
-    private static let misheard: Set<String> = ["artemis", "attorney", "tennis", "turner", "turners", "turnus"]
+    private static let misheard: Set<String> = ["artemis", "attorney", "attorneys", "tennis", "turner", "turners", "turnus"]
 
     /// True when `text` holds the wake phrase anywhere.
     public static func isHeard(in text: String) -> Bool {
@@ -17,7 +18,13 @@ public enum WakePhrase {
             if distance(words[index], name) <= 1 {
                 return true
             }
-            guard index > 0, leads.contains(words[index - 1]) else {
+            guard index > 0 else {
+                continue
+            }
+            if misheard.contains(words[index - 1]), misheard.contains(words[index]) {
+                return true
+            }
+            guard leads.contains(words[index - 1]) else {
                 continue
             }
             // "a turn is": a short first word may be the start of a name split in two or three.
