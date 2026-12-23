@@ -18,11 +18,14 @@ public final class WakePhraseListener: TriggerSource {
     private let locale: @MainActor () -> String
     private let segment: Duration
     private var isWanted = false
+    /// Kept while the recognition runs, as in Apple's sample.
+    private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var restart: Task<Void, Never>?
     /// Counts the recognitions, so a late result of an ended one is ignored.
     private var generation = 0
+    private var startedAt = ContinuousClock.now
 
     public init(engine: AudioEngineController, locale: @escaping @MainActor () -> String, segment: Duration = .seconds(50)) {
         (events, continuation) = AsyncStream.makeStream()
@@ -78,12 +81,16 @@ public final class WakePhraseListener: TriggerSource {
             try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request)))
         } catch {
             // The engine is between routes, or the audio check records. Try again soon.
+            // The cancelled task still reports an error; the new generation ignores it, so it cannot shorten the wait.
+            generation += 1
             task.cancel()
             scheduleListen(after: .seconds(2))
             return
         }
+        self.recognizer = recognizer
         self.request = request
         self.task = task
+        startedAt = .now
         scheduleListen(after: segment)
     }
 
@@ -96,8 +103,15 @@ public final class WakePhraseListener: TriggerSource {
             stop()
             continuation.yield(.wakePhrase)
         } else if ended {
-            scheduleListen(after: .milliseconds(300))
+            let ran = ContinuousClock.now - startedAt
+            endRecognition()
+            scheduleListen(after: Self.pause(afterRunning: ran))
         }
+    }
+
+    /// A recogniser that fails at once, for example because dictation is off, fails again at once. So it gets a longer pause.
+    nonisolated static func pause(afterRunning ran: Duration) -> Duration {
+        ran < .seconds(2) ? .seconds(5) : .milliseconds(300)
     }
 
     /// During a turn the lost tap is the transcriber's, and `isWanted` is false.
@@ -128,6 +142,7 @@ public final class WakePhraseListener: TriggerSource {
         }
         request?.endAudio()
         task?.cancel()
+        recognizer = nil
         request = nil
         task = nil
     }
