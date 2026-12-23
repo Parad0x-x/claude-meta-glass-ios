@@ -157,4 +157,17 @@ struct WakePhraseStaysTests {
         listener.stop()
         #expect(try await starts(of: listener) == 0)
     }
+
+    /// The recogniser can report a moment after it was cancelled. Until then a turn has begun or ended, and the text can be from
+    /// the answer, so it must not start another turn.
+    @Test func aLateResultFromBeforeTheTurnStartsNothing() async throws {
+        let listener = listening()
+        let before = listener.generation
+        listener.stop()
+        listener.handle(heard: true, ended: true, text: "I am Aternis", failure: nil, generation: before)
+        listener.start()
+        listener.handle(heard: true, ended: true, text: "I am Aternis", failure: nil, generation: before)
+        #expect(try await starts(of: listener) == 0)
+        #expect(listener.lastHeard.isEmpty)
+    }
 }

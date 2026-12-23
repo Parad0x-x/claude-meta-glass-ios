@@ -84,7 +84,7 @@ final class AppComposition {
         )
         observeAudioSession()
         followMediaButton()
-        followWakePhrase()
+        followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator)
     }
 
     /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
@@ -110,39 +110,6 @@ final class AppComposition {
         Task { [mediaButton, coordinator] in
             for await kind in mediaButton.events {
                 coordinator.trigger(from: kind)
-            }
-        }
-    }
-
-    /// Listens for "Hey Aternis" while armed mode has the audio and no turn runs, and sends what it hears to the coordinator.
-    /// `.armed` means the glasses microphone, never the one of the phone (ADR 0044).
-    private func followWakePhrase() {
-        // Any trigger can start a turn; the listener gives the microphone tap back before the turn's transcriber takes it.
-        coordinator.willStartTurn = { [wakePhrase] in
-            wakePhrase.stop()
-        }
-        Task { [wakePhrase, coordinator] in
-            for await kind in wakePhrase.events {
-                coordinator.trigger(from: kind)
-            }
-        }
-        Task { [voice, coordinator, wakePhrase] in
-            while true {
-                if voice.armedState == .armed, coordinator.state == .idle {
-                    wakePhrase.start()
-                } else {
-                    wakePhrase.stop()
-                }
-                await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
-                    withObservationTracking {
-                        _ = voice.armedState
-                        _ = coordinator.state
-                    } onChange: {
-                        changed.resume()
-                    }
-                }
-                // onChange runs before the new value is stored; read it after the setter has finished.
-                await Task.yield()
             }
         }
     }
