@@ -324,6 +324,7 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 6. Open Settings in the app and turn on "Armed mode". Tap "Done".
    - Expected: "Armed since" with the time, and the orange microphone dot of iOS. The line "Mic:" names the glasses with "(Bluetooth HFP)".
    - Keep the app on the screen. Fold the glasses and wait 5 seconds. Expected: "Hey Aternis: waiting for glasses", and the orange dot goes away. Unfold them and put them on, and do not touch the phone. Expected: "Mic:" names the glasses again within a few seconds, and "Hey Aternis:" says "listening". Say "Hey Aternis": you hear the start sound ([ADR 0044](docs/adr/0044-listen-only-while-the-glasses-are-connected.md)).
+   - Wait until "Hey Aternis:" says "listening (on device, name trained)". Say "Hey Aternis" 10 times, and let each turn end first. Write down how often you hear the start sound, and what "Wake heard:" says after each miss. Expected: "Wake heard:" shows "Aternis" most times. If it never does, iOS ignores the trained name ([ADR 0045](docs/adr/0045-teach-the-recogniser-the-name.md)). Then say "Hey attorney", "a turn" and "for eternity" once each, and write down which of them start a turn.
    - Take the glasses off without folding them and wait 10 seconds. Write down what "Hey Aternis:" says. The expected result is not known: Meta does not say if the microphone stays connected.
 7. Lock the phone. Wait 10 minutes. Unlock it and look at the app.
    - Expected: "Armed since" still shows the time of step 6. A later time, or "Armed mode stopped", means that iOS ended the app or took the audio. Write it down and stop here: the fix is in [ADR 0035](docs/adr/0035-armed-mode-keeps-the-engine-running.md).
@@ -413,6 +414,7 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
 | With the app on the screen, folded glasses show "waiting for glasses" and unfolded ones "listening" with no tap, and "Hey Aternis" is heard through them | 4 | Not tested yet |
+| How many of 10 "Hey Aternis" start a turn, and does "Wake heard:" show "Aternis"? Do "Hey attorney", "a turn" or "for eternity" start one? | 4 | Not tested yet |
 | What does "Hey Aternis:" say 10 seconds after the glasses were taken off and not folded? | 4 | Not tested yet |
 | Music with armed mode on, phone unlocked: does it play on while you ask, pause for the answer, and play on after the turn? Does "Hey Aternis" work again after that? | 4 | Not tested yet |
 | The same with the phone locked. Does the music pause, or does the answer play over it? Does a second question work? | 4 | Not tested yet |
