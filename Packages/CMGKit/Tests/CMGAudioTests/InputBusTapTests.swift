@@ -122,4 +122,28 @@ struct AudioEngineControllerInputBusTests {
         controller.stopInputTap()
         #expect(controller.inputBusTap.owner == nil)
     }
+
+    @Test func anEngineThatGoesAwayReportsTheLostTapOfTheRecognition() throws {
+        let controller = AudioEngineController()
+        var losses = 0
+        controller.onInputTapLost = { losses += 1 }
+        try controller.inputBusTap.claim(.recognition)
+
+        controller.stop()
+
+        #expect(losses == 1)
+        #expect(controller.inputBusTap.owner == nil)
+    }
+
+    @Test func aTapThatWasGivenBackIsNotReportedAsLost() throws {
+        let controller = AudioEngineController()
+        var losses = 0
+        controller.onInputTapLost = { losses += 1 }
+        try controller.inputBusTap.claim(.recognition)
+
+        controller.stopInputTap()
+        controller.stop()
+
+        #expect(losses == 0)
+    }
 }

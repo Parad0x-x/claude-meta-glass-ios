@@ -29,6 +29,10 @@ public final class WakePhraseListener: TriggerSource {
         self.engine = engine
         self.locale = locale
         self.segment = segment
+        // A route change rebuilds the engine without the tap, and armed mode stays on, so nobody else starts the listener again.
+        engine.onInputTapLost = { [weak self] in
+            self?.listenAgainAfterLostTap()
+        }
     }
 
     public func start() {
@@ -94,6 +98,14 @@ public final class WakePhraseListener: TriggerSource {
         } else if ended {
             scheduleListen(after: .milliseconds(300))
         }
+    }
+
+    /// During a turn the lost tap is the transcriber's, and `isWanted` is false.
+    private func listenAgainAfterLostTap() {
+        guard isWanted else {
+            return
+        }
+        scheduleListen(after: .milliseconds(300))
     }
 
     private func scheduleListen(after delay: Duration) {

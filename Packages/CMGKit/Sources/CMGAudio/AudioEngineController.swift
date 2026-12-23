@@ -57,6 +57,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     /// Called after iOS stopped the engine because the route or its format changed. `VoiceSession` then starts it
     /// again in armed mode (ADR 0035). It is not called after `stop()`.
     public var onEngineStopped: (@MainActor () -> Void)?
+    /// Called when the engine went away with the tap of `startInputTap(_:)` still on it: after a route change the new
+    /// engine has no tap. It is not called for `stopInputTap()`. Start a new tap later, not inside this call.
+    public var onInputTapLost: (@MainActor () -> Void)?
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -190,10 +193,13 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     }
 
     private func tearDownGraph() {
+        if inputBusTap.owner == .recognition {
+            stopInputTap()
+            onInputTapLost?()
+        }
         guard let graph else {
             return
         }
-        stopInputTap()
         NotificationCenter.default.removeObserver(graph.configurationObserver)
         graph.cuePlayer.stop()
         graph.recordingPlayer.stop()
