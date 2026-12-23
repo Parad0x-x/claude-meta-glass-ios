@@ -125,6 +125,7 @@ private extension TriggerRecord {
         case .button: "the button"
         case .appIntent: "the App Intent (Action Button, Shortcut or Siri)"
         case .mediaButton: "a media button (tap on the glasses)"
+        case .wakePhrase: "the phrase \"Hey Aternis\""
         case .playCommand: "the command \"play\" of a headset"
         case .pauseCommand: "the command \"pause\" of a headset"
         }

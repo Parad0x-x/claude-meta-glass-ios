@@ -44,6 +44,8 @@ final class AppComposition {
     let coordinator: TurnCoordinator
     /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
     private let mediaButton = RemoteCommandTrigger()
+    /// "Hey Aternis". It listens only while armed mode holds the audio and no turn runs.
+    private let wakePhrase: WakePhraseListener
 
     init() {
         let settings = SettingsStore(defaults: .standard)
@@ -60,6 +62,7 @@ final class AppComposition {
         let clock = SystemTurnClock()
         let voice = VoiceSession(session: session, engine: engine, microphone: microphone, ownership: ownership, clock: clock)
 
+        wakePhrase = WakePhraseListener(engine: engine, locale: { settings.localeIdentifier })
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
@@ -79,6 +82,7 @@ final class AppComposition {
         )
         observeAudioSession()
         followMediaButton()
+        followWakePhrase()
     }
 
     /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
@@ -104,6 +108,38 @@ final class AppComposition {
         Task { [mediaButton, coordinator] in
             for await kind in mediaButton.events {
                 coordinator.trigger(from: kind)
+            }
+        }
+    }
+
+    /// Listens for "Hey Aternis" while armed mode has the audio and no turn runs, and sends what it hears to the coordinator.
+    private func followWakePhrase() {
+        // Any trigger can start a turn; the listener gives the microphone tap back before the turn's transcriber takes it.
+        coordinator.willStartTurn = { [wakePhrase] in
+            wakePhrase.stop()
+        }
+        Task { [wakePhrase, coordinator] in
+            for await kind in wakePhrase.events {
+                coordinator.trigger(from: kind)
+            }
+        }
+        Task { [voice, coordinator, wakePhrase] in
+            while true {
+                if voice.armedState == .armed, coordinator.state == .idle {
+                    wakePhrase.start()
+                } else {
+                    wakePhrase.stop()
+                }
+                await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
+                    withObservationTracking {
+                        _ = voice.armedState
+                        _ = coordinator.state
+                    } onChange: {
+                        changed.resume()
+                    }
+                }
+                // onChange runs before the new value is stored; read it after the setter has finished.
+                await Task.yield()
             }
         }
     }

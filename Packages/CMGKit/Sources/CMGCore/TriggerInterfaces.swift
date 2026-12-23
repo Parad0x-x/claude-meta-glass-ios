@@ -8,6 +8,8 @@ public enum TriggerKind: String, Sendable {
     case appIntent
     /// The play/pause button of a headset, for example a tap on the glasses (T3).
     case mediaButton
+    /// The spoken phrase "Hey Aternis", heard while armed mode is on.
+    case wakePhrase
     /// The command "play". A headset sends it for a tap, or by itself when the user puts it on.
     case playCommand
     /// The command "pause". A headset sends it for a tap, or by itself when the user takes it off.
@@ -16,7 +18,7 @@ public enum TriggerKind: String, Sendable {
     /// False for a command that can arrive with no press of the user. Such a command must not start to record (ADR 0041).
     var isAlwaysAPress: Bool {
         switch self {
-        case .button, .appIntent, .mediaButton: true
+        case .button, .appIntent, .mediaButton, .wakePhrase: true
         case .playCommand, .pauseCommand: false
         }
     }

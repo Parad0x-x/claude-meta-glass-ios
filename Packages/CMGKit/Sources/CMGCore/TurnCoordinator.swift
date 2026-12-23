@@ -66,6 +66,9 @@ public final class TurnCoordinator {
         isBusy || voice.canStartInBackground
     }
 
+    /// Called just before a turn starts, by any trigger. The wake phrase listener gives the microphone tap back here.
+    @ObservationIgnored public var willStartTurn: (@MainActor () -> Void)?
+
     @ObservationIgnored private let voice: VoiceSession
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let microphone: any MicrophonePermission
@@ -191,6 +194,7 @@ public final class TurnCoordinator {
     // MARK: The turn
 
     private func startTurn() {
+        willStartTurn?()
         failure = nil
         // The state changes at once, so a second press cannot start a second turn.
         beginQuestion()
