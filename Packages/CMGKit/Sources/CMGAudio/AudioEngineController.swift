@@ -1,4 +1,4 @@
-import AVFAudio
+@preconcurrency import AVFAudio
 import CMGCore
 
 /// Errors of `AudioEngineController`. The text appears on the Home screen.
