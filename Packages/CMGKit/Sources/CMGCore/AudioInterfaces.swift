@@ -125,6 +125,10 @@ public protocol AnswerPlaying: AnyObject {
 
     /// Stops at once and drops what waits. Nothing calls `onPlayed` or `onAnswerLost` for it.
     func stopAnswer()
+
+    /// Stops as `stopAnswer()` does, and throws the engine away because its sound does not move on. The microphone tap uses
+    /// the same engine, so without this the recogniser would next listen to an engine that stands still.
+    func dropStuckEngine()
 }
 
 /// The running state of the audio engine, for `VoiceSession`.

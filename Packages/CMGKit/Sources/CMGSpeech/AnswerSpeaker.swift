@@ -140,10 +140,12 @@ public final class AnswerSpeaker: Speaker {
     private func guardAgainstStall(of sentence: Sentence) {
         stallGuard = Task { [weak self, clock] in
             try? await clock.sleep(for: sentence.duration + Self.stallLimit)
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, let self else {
                 return
             }
-            self?.speakTheRest()
+            // The next question and the wake phrase need the microphone of an engine that works.
+            player.dropStuckEngine()
+            speakTheRest()
         }
     }
 

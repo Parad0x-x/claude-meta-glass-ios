@@ -182,6 +182,14 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, AnswerPlayi
         graph?.answerPlayer.stop()
     }
 
+    public func dropStuckEngine() {
+        // The speaker gives the sound up itself, so it is not reported as lost.
+        stopAnswer()
+        tearDownGraph()
+        // `VoiceSession` starts the next engine, as after a route change.
+        onEngineStopped?()
+    }
+
     /// Starts the engine when it does not run, and leaves it running. The graph has the microphone input, so iOS
     /// counts it as recording and keeps the app awake in the background. Nobody reads the input without a tap (ADR 0035).
     public func keepRunning() throws {

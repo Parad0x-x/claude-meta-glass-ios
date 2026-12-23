@@ -32,6 +32,11 @@ private final class FakePlayer: AnswerPlaying {
         playing = []
     }
 
+    func dropStuckEngine() {
+        log.entries.append("player.drop")
+        playing = []
+    }
+
     func endFirst() {
         playing.removeFirst().onPlayed()
     }
@@ -300,7 +305,8 @@ struct AnswerSpeakerTests {
             await Task.yield()
         }
 
-        #expect(log.entries == ["play a", "play b", "player.stop", "speak text of a", "speak text of b"])
+        // The recogniser uses the same engine for the next question and for "Hey Aternis".
+        #expect(log.entries == ["play a", "play b", "player.drop", "player.stop", "speak text of a", "speak text of b"])
         let done = await startWait()
         #expect(!done.isSet)
         voice.endFirst()

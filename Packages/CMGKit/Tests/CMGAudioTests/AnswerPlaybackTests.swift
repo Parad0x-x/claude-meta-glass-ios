@@ -58,4 +58,56 @@ struct AudioEngineControllerAnswerTests {
 
         #expect(losses == 0)
     }
+
+    /// `VoiceSession` starts the next engine when it hears that this one is gone. The speaker gave the sound up itself.
+    @Test func aStuckEngineIsReplacedAndTheSoundIsNotLost() throws {
+        let controller = AudioEngineController()
+        var stops = 0
+        var losses = 0
+        controller.onEngineStopped = { stops += 1 }
+        controller.onAnswerLost = { losses += 1 }
+        controller.pendingAnswers = 2
+        // A tap is reported as lost only when its engine is really thrown away.
+        var lostTaps = 0
+        controller.onInputTapLost = { lostTaps += 1 }
+        try controller.inputBusTap.claim(.recognition)
+
+        controller.dropStuckEngine()
+
+        #expect(lostTaps == 1)
+        #expect(stops == 1)
+        #expect(losses == 0)
+        #expect(controller.pendingAnswers == 0)
+    }
+
+    /// One engine carries both, so the end of the engine must reach both of them.
+    @Test func anEngineThatGoesAwayReportsTheTapAndTheSound() throws {
+        let controller = AudioEngineController()
+        var lost: [String] = []
+        controller.onInputTapLost = { lost.append("tap") }
+        controller.onAnswerLost = { lost.append("sound") }
+        try controller.inputBusTap.claim(.recognition)
+        controller.pendingAnswers = 1
+
+        controller.stop()
+
+        #expect(lost == ["tap", "sound"])
+    }
+
+    /// Barge-in stops the sound, and the next question needs the tap.
+    @Test func stoppingTheSoundLeavesTheTapAloneAndTheOtherWayRound() throws {
+        let controller = AudioEngineController()
+        var losses = 0
+        controller.onInputTapLost = { losses += 1 }
+        try controller.inputBusTap.claim(.recognition)
+        controller.pendingAnswers = 1
+
+        controller.stopAnswer()
+        #expect(controller.inputBusTap.owner == .recognition)
+
+        controller.pendingAnswers = 1
+        controller.stopInputTap()
+        #expect(controller.pendingAnswers == 1)
+        #expect(losses == 0)
+    }
 }
