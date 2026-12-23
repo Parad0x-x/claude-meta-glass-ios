@@ -20,7 +20,7 @@ public protocol Transcriber: AnyObject {
     func cancel()
 }
 
-/// Speaks the answer, one sentence at a time.
+/// Speaks the answer, one sentence at a time. A sentence is text, or sound that the gateway made (ADR 0045).
 ///
 /// `TurnCoordinator` depends on this contract, so every speaker must keep it:
 /// - `waitUntilFinished()` returns when every sentence enqueued so far has finished playing,
@@ -37,6 +37,9 @@ public protocol Speaker: AnyObject {
     /// Adds a sentence to the end of the queue.
     func enqueue(_ sentence: String)
 
+    /// Adds a sentence with its sound to the end of the same queue.
+    func enqueue(_ audio: AnswerAudio)
+
     /// Returns when every sentence enqueued so far has finished playing, or when `stopNow()` was called.
     func waitUntilFinished() async
 
@@ -45,6 +48,13 @@ public protocol Speaker: AnyObject {
 
     /// Builds the voice again after iOS has restarted its audio services. Stops first, as `stopNow()` does.
     func rebuild()
+}
+
+public extension Speaker {
+    /// A speaker that cannot play sound speaks the text.
+    func enqueue(_ audio: AnswerAudio) {
+        enqueue(audio.text)
+    }
 }
 
 /// Sends a question to the gateway and streams the answer.

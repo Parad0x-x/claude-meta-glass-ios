@@ -1,3 +1,5 @@
+import Foundation
+
 // The audio parts of the app, as protocols. `CMGAudio` has the real versions.
 // Tests replace them with fakes. See "Audio session" in docs/PLAN.md.
 
@@ -107,6 +109,22 @@ public protocol AudioLoopback: AnyObject {
 public protocol CuePlaying: AnyObject {
     /// Plays the cue and returns when it has played.
     func play(_ cue: Cue) async throws
+}
+
+/// Plays the sound of the answer (`AnswerAudio.pcm`) through the same audio path as the cue sounds (ADR 0045).
+@MainActor
+public protocol AnswerPlaying: AnyObject {
+    /// Called when the engine went away while sound was still playing or waiting. `onPlayed` is not called for that
+    /// sound, so play it again. Do that later, not inside this call.
+    var onAnswerLost: (@MainActor () -> Void)? { get set }
+
+    /// Plays the sound right after the sound that is playing or waiting, with no gap. With none, it starts at once.
+    /// `onPlayed` is called when the user has heard it to its end.
+    /// Throws when no engine runs. A later call builds a new one.
+    func playAnswer(_ pcm: Data, onPlayed: @escaping @MainActor () -> Void) throws
+
+    /// Stops at once and drops what waits. Nothing calls `onPlayed` or `onAnswerLost` for it.
+    func stopAnswer()
 }
 
 /// The running state of the audio engine, for `VoiceSession`.

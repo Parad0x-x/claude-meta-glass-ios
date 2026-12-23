@@ -95,6 +95,12 @@ final class FakeSpeaker: Speaker {
         }
     }
 
+    /// Logs the sound of a sentence apart from a sentence of text.
+    func enqueue(_ audio: AnswerAudio) {
+        log.append("play(\(audio.text), \(audio.pcm.count) bytes)")
+        onSentenceStarted?()
+    }
+
     /// Starts the audio of the next queued sentence: calls `onSentenceStarted`.
     /// Records a test issue when no sentence waits, for example because `stopNow()` dropped it.
     func startSentence(sourceLocation: SourceLocation = #_sourceLocation) {

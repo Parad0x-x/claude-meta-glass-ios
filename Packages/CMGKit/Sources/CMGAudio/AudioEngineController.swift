@@ -1,5 +1,6 @@
 @preconcurrency import AVFAudio
 import CMGCore
+import Foundation
 
 /// Errors of `AudioEngineController`. The text appears on the Home screen.
 enum AudioEngineError: Error, Equatable, CustomStringConvertible {
@@ -7,6 +8,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     case nothingRecorded
     case cueUnavailable
     case engineStopped
+    case answerUnplayable
     /// This many parts of the recording could not be copied, so the recording has gaps.
     case recordingHasGaps(Int)
     /// The microphone input has a tap already, from the recording or from speech recognition.
@@ -18,6 +20,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
         case .noInput: "No microphone is available."
         case .nothingRecorded: "Nothing was recorded."
         case .cueUnavailable: "The cue sound could not be made."
+        case .answerUnplayable: "The sound of the answer could not be played."
         case .engineStopped: "iOS stopped the audio engine twice, probably because the route changed."
         case let .recordingHasGaps(count): "\(count) parts of the recording could not be copied, so it has gaps."
         case .inputInUse: "The microphone is already in use by the audio check or by a voice turn. Wait until it has finished."
@@ -25,7 +28,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// One `AVAudioEngine` for the cue sounds, the recording, the playback and the input of the
+/// One `AVAudioEngine` for the cue sounds, the recording, the playback, the sound of the answer and the input of the
 /// speech recogniser, so all of them use the same audio route. See "Audio session" in docs/PLAN.md
 /// and ADR 0024.
 ///
@@ -35,11 +38,12 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
 /// new engine, and the step that was running is run once more (ADR 0017).
 /// `stop()` removes the input tap and throws the engine away.
 @MainActor
-public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeeping {
+public final class AudioEngineController: AudioLoopback, CuePlaying, AnswerPlaying, EngineKeeping {
     private struct Graph {
         let engine: AVAudioEngine
         let cuePlayer: AVAudioPlayerNode
         let recordingPlayer: AVAudioPlayerNode
+        let answerPlayer: AVAudioPlayerNode
         /// The format the recording player was connected with.
         let recordingFormat: AVAudioFormat
         let configurationObserver: any NSObjectProtocol
@@ -57,6 +61,11 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     /// Called after iOS stopped the engine because the route or its format changed. `VoiceSession` then starts it
     /// again in armed mode (ADR 0035). It is not called after `stop()`.
     public var onEngineStopped: (@MainActor () -> Void)?
+    public var onAnswerLost: (@MainActor () -> Void)?
+    /// How many sounds of the answer play or wait. Internal, so tests can set it without audio hardware.
+    var pendingAnswers = 0
+    /// Goes up when the sounds of the answer stop, because the player then reports them as played too.
+    private var answerGeneration = 0
     /// The `onLost` of the tap that runs now. Internal, so tests can set it without audio hardware.
     var onInputTapLost: (@MainActor () -> Void)?
 
@@ -129,6 +138,48 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             let graph = try runningGraph(recordingFormat: format)
             try await play(recording, on: graph.recordingPlayer, of: graph.engine)
         }
+    }
+
+    /// The engine runs already during a turn, so the sound starts with the next audio cycle. The microphone tap and the
+    /// engine stay as they are.
+    public func playAnswer(_ pcm: Data, onPlayed: @escaping @MainActor () -> Void) throws {
+        // First, because it takes a moment. A player that starts on an engine that has stopped in that time crashes the app.
+        guard let buffer = AVAudioPCMBuffer(answer: pcm) else {
+            throw AudioEngineError.answerUnplayable
+        }
+        if let graph, !graph.engine.isRunning {
+            // The sounds before this one are lost with the engine, and they must play first.
+            tearDownGraph()
+            throw AudioEngineError.engineStopped
+        }
+        let graph = try runningGraph()
+        pendingAnswers += 1
+        let generation = answerGeneration
+        // `@Sendable` keeps the handler off the main actor: iOS calls it on an audio thread.
+        graph.answerPlayer.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
+            // The main queue keeps the order of the sounds. A `Task` does not promise it.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.answerPlayed(generation: generation, onPlayed)
+                }
+            }
+        }
+        graph.answerPlayer.play()
+    }
+
+    private func answerPlayed(generation: Int, _ onPlayed: @MainActor () -> Void) {
+        // An engine that iOS stopped did not play the sound to its end. `engineStopped()` reports the loss.
+        guard generation == answerGeneration, let graph, graph.engine.isRunning else {
+            return
+        }
+        pendingAnswers -= 1
+        onPlayed()
+    }
+
+    public func stopAnswer() {
+        answerGeneration += 1
+        pendingAnswers = 0
+        graph?.answerPlayer.stop()
     }
 
     /// Starts the engine when it does not run, and leaves it running. The graph has the microphone input, so iOS
@@ -204,12 +255,17 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             stopInputTap()
             onLost?()
         }
+        if pendingAnswers > 0 {
+            stopAnswer()
+            onAnswerLost?()
+        }
         guard let graph else {
             return
         }
         NotificationCenter.default.removeObserver(graph.configurationObserver)
         graph.cuePlayer.stop()
         graph.recordingPlayer.stop()
+        graph.answerPlayer.stop()
         graph.engine.stop()
         self.graph = nil
     }
@@ -223,14 +279,20 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
         guard let cueFormat = cueBuffers[.start]?.format else {
             throw AudioEngineError.cueUnavailable
         }
+        guard let answerFormat = AVAudioPCMBuffer.answerFormat else {
+            throw AudioEngineError.answerUnplayable
+        }
         let playerFormat = recordingFormat ?? inputFormat
         let cuePlayer = AVAudioPlayerNode()
         let recordingPlayer = AVAudioPlayerNode()
+        let answerPlayer = AVAudioPlayerNode()
         engine.attach(cuePlayer)
         engine.attach(recordingPlayer)
+        engine.attach(answerPlayer)
         engine.connect(cuePlayer, to: engine.mainMixerNode, format: cueFormat)
         // The mixer converts the recording's sample rate to the output rate.
         engine.connect(recordingPlayer, to: engine.mainMixerNode, format: playerFormat)
+        engine.connect(answerPlayer, to: engine.mainMixerNode, format: answerFormat)
 
         // On a route or format change iOS stops the engine. Stopping the players then ends
         // any wait in `play(_:on:of:)`, which reports the stop so the step can run again.
@@ -258,6 +320,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             engine: engine,
             cuePlayer: cuePlayer,
             recordingPlayer: recordingPlayer,
+            answerPlayer: answerPlayer,
             recordingFormat: playerFormat,
             configurationObserver: observer
         )
