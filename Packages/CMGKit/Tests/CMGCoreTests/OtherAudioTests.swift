@@ -128,9 +128,10 @@ struct OtherAudioTests {
     /// The answer comes at once, but iOS needs a moment for the music. The answer waits, so nothing is spoken over the music.
     @Test func theAnswerWaitsUntilTheMusicHasPaused() async {
         await arm()
-        await ask()
+        // Before the question: the app pauses the music as soon as the question is sent.
         let gate = Gate()
         session.activationGate = gate
+        await ask()
         await waitUntil { gate.isWaiting }
 
         answer()
@@ -284,9 +285,10 @@ struct OtherAudioTests {
         let observer = observe()
         defer { observer.cancel() }
         await arm()
-        await ask()
+        // Before the question: the app pauses the music as soon as the question is sent.
         let gate = Gate()
         session.activationGate = gate
+        await ask()
         await waitUntil { gate.isWaiting }
         let start = log.entries.count
 
