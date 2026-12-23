@@ -95,6 +95,20 @@ public final class AudioSessionManager: AudioSessionManaging {
         return AudioRoute(session.currentRoute)
     }
 
+    public func isBluetoothInputAvailable() async -> Bool {
+        // iOS lists only the microphones that the category can use. Before the first activation there are none.
+        // A category that lists the glasses stays as it is: the audio check may hold the session with it.
+        if session.category != .playAndRecord || !session.categoryOptions.contains(.allowBluetoothHFP) {
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: AudioSharing.mixed.appleOptions)
+            } catch {
+                Self.logger.error("Setting the category to look for the glasses failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+        return AudioRoute(session.currentRoute).hasBluetoothHFPInput
+            || AudioRoute.preferredInput(among: (session.availableInputs ?? []).map(AudioPort.init)) != nil
+    }
+
     public func deactivate() async throws {
         do {
             try session.setActive(false, options: .notifyOthersOnDeactivation)

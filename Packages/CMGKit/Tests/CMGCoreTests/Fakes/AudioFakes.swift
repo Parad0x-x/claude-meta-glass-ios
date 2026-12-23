@@ -44,6 +44,10 @@ final class FakeAudioSession: AudioSessionManaging {
     var routeNow: AudioRoute = .none
     /// What iOS answers when the app asks for the glasses. Nil: the route did not change since the activation.
     var routeAfterPreferring: AudioRoute?
+    /// If iOS lists the glasses as a microphone. Nil: only when the route uses them.
+    var listsGlasses: Bool?
+    /// When set, `isBluetoothInputAvailable()` waits at this gate, after it has read the answer.
+    var availabilityGate: Gate?
     /// How often the app asked for the glasses.
     private(set) var preferCount = 0
     /// When set, `preferBluetoothInput()` waits at this gate.
@@ -90,22 +94,34 @@ final class FakeAudioSession: AudioSessionManaging {
 
     func activate(mode: AudioSessionMode, sharing: AudioSharing) async throws -> AudioRoute {
         log.append("activate(\(mode.rawValue), \(sharing.rawValue))")
+        // Read before the gate, as iOS does: the route can change before the caller gets the answer.
+        let route = routeAfterActivation
         if let activationGate {
             await activationGate.wait()
         }
         if let error = activationError ?? (sharing == .exclusive ? exclusiveError : nil) {
             throw error
         }
-        return routeAfterActivation
+        return route
+    }
+
+    /// Not in the log, as `preferBluetoothInput()`.
+    func isBluetoothInputAvailable() async -> Bool {
+        let isAvailable = listsGlasses ?? (routeAfterPreferring ?? routeAfterActivation).hasBluetoothHFPInput
+        if let availabilityGate {
+            await availabilityGate.wait()
+        }
+        return isAvailable
     }
 
     /// Not in the log: the app may look for the glasses as often as it likes.
     func preferBluetoothInput() async -> AudioRoute {
         preferCount += 1
+        let route = routeAfterPreferring ?? routeAfterActivation
         if let preferGate {
             await preferGate.wait()
         }
-        return routeAfterPreferring ?? routeAfterActivation
+        return route
     }
 
     func deactivate() async throws {

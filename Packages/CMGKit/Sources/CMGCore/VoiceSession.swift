@@ -7,11 +7,12 @@ public enum ArmedState: Sendable, Equatable {
     case off
     /// The app asks iOS for the session, or a turn runs and armed mode follows at its end.
     case starting
-    /// The session is active and the engine runs, so a trigger works while the phone is locked.
+    /// The session is active and the engine runs on the glasses microphone, so a trigger works while the phone is locked.
+    /// The wake phrase listener runs only in this state, so it never hears the microphone of the phone (ADR 0044).
     case armed
     /// A call, Siri or another app has the audio. Armed mode comes back when it ends (ADR 0043).
     case paused
-    /// The switch is on, but the app could not get or keep the audio. Opening the app tries again.
+    /// The switch is on, but the app does not have the audio. Opening the app tries again.
     case stopped(ArmedStop)
 }
 
@@ -21,8 +22,18 @@ public enum ArmedStop: Sendable, Equatable {
     case microphoneDenied
     /// The audio check uses the audio (ADR 0033).
     case audioInUse
+    /// The glasses are not connected. Armed mode starts by itself when they come back (ADR 0044).
+    case noGlasses
     /// iOS refused the session or the engine. The text is the system error.
     case refused(String)
+}
+
+/// The glasses are not connected, so there is nothing to wait for with the session active.
+private struct NoGlassesError: Error {}
+
+/// iOS lists the glasses but still uses another microphone.
+private struct OtherMicrophoneError: Error, CustomStringConvertible {
+    let description = "iOS did not switch to the microphone of the glasses."
 }
 
 /// iOS took the session away while the app waited for it.
@@ -37,7 +48,8 @@ private struct SessionLostError: Error, CustomStringConvertible {
 ///
 /// - On demand: the session is active only while a turn runs, so music keeps its normal quality between turns.
 /// - Armed: the session stays active and the engine keeps running between turns. iOS then keeps the app awake
-///   in the background, and a turn can start while the phone is locked (ADR 0035).
+///   in the background, and a turn can start while the phone is locked (ADR 0035). Only with the glasses: without them
+///   the session is released, and armed mode waits until they come back (ADR 0044).
 ///
 /// Changes of the session take time, and a turn, the switch and iOS can all ask for one. So they run one at a
 /// time, in the order they were asked for (`inOrder`). Each looks at the flags when it runs, not when it was asked for.
@@ -76,6 +88,10 @@ public final class VoiceSession {
     @ObservationIgnored private var lossCount = 0
     /// The ID of the microphone that the engine was built for.
     @ObservationIgnored private var microphoneID: String?
+    /// True when the last route that iOS told had the glasses as its microphone.
+    @ObservationIgnored private var isOnGlasses = false
+    /// How often the route or the list of microphones has changed. An answer of iOS from before a change is old.
+    @ObservationIgnored private var routeChangeCount = 0
     /// True after the engine stopped in the middle of its work, until a turn has started it again.
     @ObservationIgnored private var isEngineMissing = false
     /// iOS ends the app when the user takes the permission away, so a yes stays true.
@@ -184,11 +200,19 @@ public final class VoiceSession {
             isSessionHeld = false
             requestArming()
         case .routeChanged, .inputsChanged:
+            routeChangeCount += 1
             // The glasses may be back, or gone. iOS may not return to them by itself (ADR 0042).
             if isTurnRunning {
                 followMicrophoneDuringTurn()
+            } else if case .stopped(.refused) = armedState, case .routeChanged(_, reason: .newDeviceAvailable) = event {
+                // Only a device that connects is worth another try. The app's own attempts change the route too, and
+                // following those would try for ever.
+                requestArming()
             } else {
                 keepArmed()
+            }
+            if case let .routeChanged(route, _) = event {
+                noteMicrophone(of: route)
             }
         case .mediaServicesReset:
             // iOS has restarted its audio services. The session is not active any more, and the engine is dead.
@@ -217,9 +241,10 @@ public final class VoiceSession {
         }
     }
 
-    /// Looks for the glasses, and starts the engine again when it does not run, when armed mode needs them.
+    /// Looks for the glasses, and starts the engine again when it does not run, when armed mode has the audio or waits
+    /// for the glasses.
     private func keepArmed() {
-        guard armedState == .armed, !isTurnRunning else {
+        guard armedState == .armed || armedState == .stopped(.noGlasses), !isTurnRunning else {
             return
         }
         requestArming()
@@ -230,8 +255,13 @@ public final class VoiceSession {
         lastArmingID += 1
         let id = lastArmingID
         let task = inOrder {
+            let changesBefore = self.routeChangeCount
             await self.arm()
             self.armings[id] = nil
+            // The glasses came or went while iOS answered, and that event comes only once.
+            if self.routeChangeCount != changesBefore {
+                self.keepArmed()
+            }
         }
         armings[id] = task
         return task
@@ -248,7 +278,8 @@ public final class VoiceSession {
         guard isOn, !isTurnRunning, !isInterrupted, !Task.isCancelled else {
             return
         }
-        if armedState != .armed {
+        // While it waits for the glasses, every look for them keeps the state.
+        if armedState != .armed, armedState != .stopped(.noGlasses) {
             setState(.starting)
         }
         if !isMicrophoneAllowed {
@@ -273,11 +304,12 @@ public final class VoiceSession {
             guard !Task.isCancelled else {
                 return
             }
-            await stopArmed(because: .refused(String(describing: error)))
+            await stopArmed(because: error is NoGlassesError ? .noGlasses : .refused(String(describing: error)))
         }
     }
 
-    /// Gives up until the app is opened again. The session is released, so other apps get their quality back.
+    /// Gives up until the glasses come back or the app is opened again. The session is released, so the microphone is
+    /// off and other apps get their quality back.
     private func stopArmed(because reason: ArmedStop) async {
         setState(.stopped(reason))
         await releaseSession()
@@ -325,9 +357,9 @@ public final class VoiceSession {
     func cancelTurn() {
         isTurnRunning = false
         switch armedState {
-        case .starting, .armed, .paused:
+        case .starting, .armed, .paused, .stopped(.noGlasses):
             // The claim of the turn cancelled a start of armed mode, or the retries of a stopped engine. Or the
-            // interruption ended while the turn waited for the audio, and that event comes only once.
+            // interruption ended, or the glasses came, while the turn waited for the audio: that event comes only once.
             // While the interruption still runs, `arm()` does nothing.
             requestArming()
         case .off, .stopped:
@@ -345,7 +377,8 @@ public final class VoiceSession {
             do {
                 try await self.takeSession(startsEngine: false)
                 if self.isOn {
-                    self.setState(.armed)
+                    // A turn may use the phone. Armed mode then follows at its end, when the glasses are there.
+                    self.setState(self.isOnGlasses ? .armed : .starting)
                 }
                 return .success(())
             } catch {
@@ -364,7 +397,8 @@ public final class VoiceSession {
         guard case let .failure(error) = result else {
             return
         }
-        if isOn, !Task.isCancelled {
+        // A turn that fails while armed mode waits for the glasses does not end the wait.
+        if isOn, !Task.isCancelled, armedState != .stopped(.noGlasses) {
             setState(.stopped(.refused(String(describing: error))))
         }
         cancelTurn()
@@ -461,12 +495,18 @@ public final class VoiceSession {
     /// looks for the glasses. The engine then follows the microphone (ADR 0042).
     private func holdSession(_ newSharing: AudioSharing, again: Bool = false) async throws {
         let lossesBefore = lossCount
-        let route: AudioRoute
+        var changesBefore = routeChangeCount
+        var route: AudioRoute
         if isSessionHeld, sharing == newSharing, !again {
             route = await session.preferBluetoothInput()
         } else {
             sharing = nil
             route = try await session.activate(mode: .standard, sharing: newSharing)
+        }
+        // The route changed while iOS answered, so the answer is old: it may name glasses that are gone.
+        while routeChangeCount != changesBefore {
+            changesBefore = routeChangeCount
+            route = await session.preferBluetoothInput()
         }
         // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
         guard lossCount == lossesBefore else {
@@ -481,6 +521,7 @@ public final class VoiceSession {
     /// Stops the engine when iOS uses another microphone now: an engine keeps reading the one it was built for.
     /// The next step builds a new engine. The owner of the tap hears that the tap is gone, and starts a new one.
     private func follow(_ route: AudioRoute) {
+        noteMicrophone(of: route)
         // Between two devices there is no microphone for a moment.
         guard let current = route.inputs.first?.id, current != microphoneID else {
             return
@@ -492,17 +533,33 @@ public final class VoiceSession {
         microphoneID = current
     }
 
+    /// Without the glasses armed mode is not armed any more, also while a turn runs. The wake phrase listener then stops at
+    /// once, before the app has looked for the glasses again (ADR 0044).
+    private func noteMicrophone(of route: AudioRoute) {
+        isOnGlasses = route.hasBluetoothHFPInput
+        if !isOnGlasses, armedState == .armed {
+            setState(.starting)
+        }
+    }
+
     /// Activates the session when it is not active, and starts the engine when asked to. After an engine that did not
     /// start, it activates the session again: iOS may have taken it away with no event (ADR 0043).
+    /// The engine starts only on the glasses microphone, and nothing is tried while they are away (ADR 0044).
     /// Throws the last error after the last attempt, or `CancellationError` when the task is cancelled while it waits.
     private func takeSession(startsEngine: Bool) async throws {
         var attempt = 1
         var hasEngineFailed = false
         while true {
             do {
+                if startsEngine, await !session.isBluetoothInputAvailable() {
+                    throw NoGlassesError()
+                }
                 try await holdSession(.mixed, again: hasEngineFailed)
                 if startsEngine {
                     try Task.checkCancellation()
+                    guard isOnGlasses else {
+                        throw OtherMicrophoneError()
+                    }
                     // Stays true only when the next line throws. `isSessionHeld` stays as it is, so that the session
                     // is released when every attempt fails.
                     hasEngineFailed = true
@@ -510,7 +567,7 @@ public final class VoiceSession {
                 }
                 return
             } catch {
-                guard attempt < Self.attempts, !Task.isCancelled else {
+                guard attempt < Self.attempts, !Task.isCancelled, !(error is NoGlassesError) else {
                     throw error
                 }
             }

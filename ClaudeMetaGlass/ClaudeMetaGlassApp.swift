@@ -44,7 +44,7 @@ final class AppComposition {
     let coordinator: TurnCoordinator
     /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
     private let mediaButton = RemoteCommandTrigger()
-    /// "Hey Aternis". It listens only while armed mode holds the audio and no turn runs.
+    /// "Hey Aternis". It listens only while armed mode holds the glasses microphone and no turn runs (ADR 0044).
     let wakePhrase: WakePhraseListener
 
     init() {
@@ -113,6 +113,7 @@ final class AppComposition {
     }
 
     /// Listens for "Hey Aternis" while armed mode has the audio and no turn runs, and sends what it hears to the coordinator.
+    /// `.armed` means the glasses microphone, never the one of the phone (ADR 0044).
     private func followWakePhrase() {
         // Any trigger can start a turn; the listener gives the microphone tap back before the turn's transcriber takes it.
         coordinator.willStartTurn = { [wakePhrase] in

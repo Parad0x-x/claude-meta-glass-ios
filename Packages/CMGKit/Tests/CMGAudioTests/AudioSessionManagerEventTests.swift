@@ -52,6 +52,47 @@ struct AudioSessionManagerEventTests {
         #expect(await iterator.next() == .mediaServicesReset)
     }
 
+    /// Armed mode waits for this event when the glasses are away (ADR 0044).
+    @Test func glassesThatConnectRightAfterSubscribingArrive() async {
+        let events = AudioSessionManager().events
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue]
+        )
+
+        var iterator = events.makeAsyncIterator()
+        guard case let .routeChanged(_, reason) = await iterator.next() else {
+            Issue.record("Expected a route change")
+            return
+        }
+        #expect(reason == .newDeviceAvailable)
+    }
+
+    /// iOS lists microphones only for a category that records, so the answer would always be no without it.
+    /// The simulator has no Bluetooth, so the answer here is no.
+    @Test func lookingForTheGlassesSetsACategoryThatListsThem() async throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback)
+
+        let isAvailable = await AudioSessionManager().isBluetoothInputAvailable()
+
+        #expect(!isAvailable)
+        #expect(session.category == .playAndRecord)
+        #expect(session.categoryOptions.contains([.allowBluetoothHFP, .mixWithOthers]))
+    }
+
+    /// The audio check may hold the session without mixing. Looking for the glasses must not change that.
+    @Test func lookingForTheGlassesKeepsACategoryThatListsThem() async throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
+
+        _ = await AudioSessionManager().isBluetoothInputAvailable()
+
+        #expect(session.categoryOptions == [.allowBluetoothHFP])
+    }
+
     @available(iOS 26, *)
     @Test func aNewMicrophoneRightAfterSubscribingArrives() async {
         let events = AudioSessionManager().events

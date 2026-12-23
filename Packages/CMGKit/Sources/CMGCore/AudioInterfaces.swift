@@ -78,6 +78,10 @@ public protocol AudioSessionManaging: Sendable {
     /// Returns the route now. iOS may change it a moment later, and then sends a route change.
     func preferBluetoothInput() async -> AudioRoute
 
+    /// True when the glasses are there as a Bluetooth HFP microphone: iOS uses it now, or lists it. Works without
+    /// an active session and does not activate it, so armed mode can wait for the glasses (ADR 0044).
+    func isBluetoothInputAvailable() async -> Bool
+
     /// Deactivates the session, so other apps can play again at full quality.
     /// Throws when iOS refuses, for example while audio input or output still runs.
     /// The session is then still active.

@@ -32,7 +32,7 @@ struct HomeView: View {
                 header
                 gatewayLine
                 armedLine
-                TalkSection(coordinator: coordinator, audio: audio, wakePhrase: composition.wakePhrase)
+                TalkSection(coordinator: coordinator, audio: audio, wakePhrase: composition.wakePhrase, voice: composition.voice)
                 audioCheck
             }
             .padding()
@@ -191,6 +191,7 @@ private extension ArmedState {
         case .starting: "Armed mode: starting…"
         case .armed: "Armed since \(start?.formatted(date: .omitted, time: .shortened) ?? "now")"
         case .paused: "Armed mode: paused by a call or another app"
+        case .stopped(.noGlasses): "Armed mode: waiting for glasses"
         case .stopped: "Armed mode stopped"
         }
     }
@@ -202,6 +203,7 @@ private extension ArmedState {
         case .paused: "It comes back when the call or the other audio ends. If not, leave the app and open it again."
         case .stopped(.microphoneDenied): "The microphone is not allowed. Allow it in the Settings app."
         case .stopped(.audioInUse): "The audio check uses the audio. Turn it off."
+        case .stopped(.noGlasses): "The microphone is off. It listens again when your glasses connect. If the phone was locked, open the app once."
         case let .stopped(.refused(error)): "Leave the app and open it again to restart it. iOS said: \(error)"
         }
     }
@@ -212,13 +214,14 @@ private extension ArmedState {
         case .starting: "ellipsis.circle"
         case .armed: "mic.circle.fill"
         case .paused: "pause.circle.fill"
+        case .stopped(.noGlasses): "eyeglasses"
         case .stopped: "exclamationmark.triangle.fill"
         }
     }
 
     var color: Color {
         switch self {
-        case .off, .starting: .secondary
+        case .off, .starting, .stopped(.noGlasses): .secondary
         case .armed: .green
         case .paused, .stopped: .orange
         }

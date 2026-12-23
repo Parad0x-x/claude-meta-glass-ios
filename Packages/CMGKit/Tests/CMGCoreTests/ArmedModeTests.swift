@@ -20,6 +20,8 @@ struct ArmedModeTests {
     )
     /// The glasses were folded, so the audio moved to the phone.
     private static let routeLost = AudioSessionEvent.routeChanged(phoneRoute, reason: .oldDeviceUnavailable)
+    /// The glasses were unfolded. iOS tells it before it moves to their microphone.
+    private nonisolated static let glassesConnected = AudioSessionEvent.routeChanged(phoneRoute, reason: .newDeviceAvailable)
     private static let refusal = FakeAudioError(message: "no")
     private static let armedAt = Date(timeIntervalSince1970: 1_000)
 
@@ -35,7 +37,7 @@ struct ArmedModeTests {
     private let coordinator: TurnCoordinator
 
     init() {
-        session = FakeAudioSession(log: log, routeAfterActivation: .none)
+        session = FakeAudioSession(log: log, routeAfterActivation: Self.glassesRoute)
         engine = FakeEngine(log: log)
         microphone = FakeMicrophonePermission(log: log)
         transcriber = FakeTranscriber(log: log)
@@ -72,6 +74,12 @@ struct ArmedModeTests {
         await voice.setArmed(true)
         #expect(voice.armedState == .armed)
         return log.entries.count
+    }
+
+    /// Turns armed mode on without the glasses.
+    private func waitForGlasses() async {
+        await voice.setArmed(true)
+        #expect(voice.armedState == .stopped(.noGlasses))
     }
 
     private func entries(after count: Int) -> [String] {
@@ -473,14 +481,14 @@ struct ArmedModeTests {
 
     // MARK: Route changes
 
-    @Test func foldingTheGlassesWhileIdleStartsTheEngineAgain() async {
+    @Test func aRouteChangeWhileIdleStartsTheEngineAgain() async {
         let observer = observe()
         defer { observer.cancel() }
         let start = await arm()
         // While the route changes, the input has no format for a moment.
         engine.keepRunningErrors = [Self.refusal, Self.refusal]
 
-        session.send(Self.routeLost)
+        session.send(.routeChanged(Self.glassesRoute, reason: .routeConfigurationChange))
         await passRetryWaits(2)
 
         await waitUntil { entries(after: start).count == 5 }
@@ -503,7 +511,7 @@ struct ArmedModeTests {
         let start = await arm()
         engine.keepRunningErrors = Array(repeating: Self.refusal, count: 10)
 
-        session.send(Self.routeLost)
+        session.send(.routeChanged(Self.glassesRoute, reason: .routeConfigurationChange))
         await passRetryWaits(9)
 
         await waitUntil { voice.armedState == .stopped(.refused(String(describing: Self.refusal))) }
@@ -565,42 +573,6 @@ struct ArmedModeTests {
 
     // MARK: The microphone of the glasses (ADR 0042)
 
-    /// Armed mode started before the glasses were on. iOS may stay on the phone, so the app asks for the glasses.
-    @Test(arguments: [
-        AudioSessionEvent.routeChanged(phoneRoute, reason: .newDeviceAvailable),
-        .inputsChanged,
-    ])
-    func glassesThatConnectWhileArmedBecomeTheMicrophone(event: AudioSessionEvent) async {
-        let observer = observe()
-        defer { observer.cancel() }
-        session.routeAfterActivation = Self.phoneRoute
-        let start = await arm()
-        session.routeAfterPreferring = Self.glassesRoute
-
-        session.send(event)
-
-        // The engine was built for the phone, so it is built again. The session stays active the whole time.
-        await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning"] }
-        #expect(session.preferCount == 1)
-        #expect(voice.armedState == .armed)
-        #expect(voice.armedSince == Self.armedAt)
-    }
-
-    /// iOS answers the request first and moves to the glasses a moment later, with another route change.
-    @Test func theEngineFollowsWhenTheMicrophoneChangesLater() async {
-        let observer = observe()
-        defer { observer.cancel() }
-        session.routeAfterActivation = Self.phoneRoute
-        let start = await arm()
-        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
-        await waitUntil { entries(after: start) == ["engine.keepRunning"] }
-
-        session.routeAfterPreferring = Self.glassesRoute
-        session.send(.routeChanged(Self.glassesRoute, reason: .override))
-
-        await waitUntil { entries(after: start) == ["engine.keepRunning", "engine.stop", "engine.keepRunning"] }
-    }
-
     @Test func aRouteChangeWithTheSameMicrophoneKeepsTheEngine() async {
         let observer = observe()
         defer { observer.cancel() }
@@ -614,34 +586,17 @@ struct ArmedModeTests {
         #expect(entries(after: start) == ["engine.keepRunning"])
     }
 
-    @Test func foldedGlassesMoveTheEngineToThePhoneAndBack() async {
-        let observer = observe()
-        defer { observer.cancel() }
-        session.routeAfterActivation = Self.glassesRoute
-        let start = await arm()
-
-        session.routeAfterPreferring = Self.phoneRoute
-        session.send(Self.routeLost)
-        await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning"] }
-
-        session.routeAfterPreferring = Self.glassesRoute
-        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
-        await waitUntil { entries(after: start).count == 4 }
-        #expect(entries(after: start).suffix(2) == ["engine.stop", "engine.keepRunning"])
-        #expect(voice.armedState == .armed)
-    }
-
     /// The turn goes on. The engine goes, so the owner of the tap starts a new one on the glasses.
     @Test func glassesThatConnectDuringATurnBecomeTheMicrophone() async {
         let observer = observe()
         defer { observer.cancel() }
         session.routeAfterActivation = Self.phoneRoute
-        _ = await arm()
+        await waitForGlasses()
         await startListening()
         let start = log.entries.count
         session.routeAfterPreferring = Self.glassesRoute
 
-        session.send(.routeChanged(Self.phoneRoute, reason: .newDeviceAvailable))
+        session.send(Self.glassesConnected)
 
         await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning"] }
         #expect(coordinator.state == .listening)
@@ -661,7 +616,6 @@ struct ArmedModeTests {
     @Test func aCallThatBeginsWhileTheAppLooksForTheGlassesPausesArmedMode() async {
         let observer = observe()
         defer { observer.cancel() }
-        session.routeAfterActivation = Self.phoneRoute
         let start = await arm()
         let gate = Gate()
         session.preferGate = gate
@@ -687,7 +641,7 @@ struct ArmedModeTests {
         let observer = observe()
         defer { observer.cancel() }
         session.routeAfterActivation = Self.phoneRoute
-        _ = await arm()
+        await waitForGlasses()
         await startListening()
         let start = log.entries.count
         engine.keepRunningErrors = [Self.refusal]
@@ -699,6 +653,288 @@ struct ArmedModeTests {
 
         await waitUntil { entries(after: start) == ["engine.stop", "engine.keepRunning", "engine.keepRunning"] }
         #expect(coordinator.state == .listening)
+    }
+
+    // MARK: Without the glasses (ADR 0044)
+
+    /// The phone microphone never listens for the wake phrase, so the app does not even take the session.
+    @Test func withoutTheGlassesArmedModeWaitsAndLeavesTheMicrophoneAlone() async {
+        session.routeAfterActivation = Self.phoneRoute
+
+        await waitForGlasses()
+
+        #expect(log.entries == ["permission"])
+        #expect(voice.armedSince == nil)
+        // The audio check can have the audio, and a trigger must open the app: iOS refuses to record from the background.
+        #expect(ownership.owner == nil)
+        #expect(!coordinator.canStartInBackground)
+    }
+
+    @Test(arguments: [glassesConnected, .inputsChanged])
+    func glassesThatConnectStartArmedModeWithNoTap(event: AudioSessionEvent) async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        let start = log.entries.count
+
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(event)
+
+        await waitUntil { voice.armedState == .armed }
+        #expect(entries(after: start) == ["activate(default, mixed)", "engine.keepRunning"])
+        #expect(ownership.owner == .voice)
+    }
+
+    @Test func foldedGlassesReleaseTheMicrophoneAndUnfoldedOnesTakeItAgain() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        var switches: [Bool] = []
+        voice.onArmedSwitch = { switches.append($0) }
+
+        session.routeAfterActivation = Self.phoneRoute
+        session.send(Self.routeLost)
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(entries(after: start) == ["engine.stop", "deactivate"])
+
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(Self.glassesConnected)
+        await waitUntil { voice.armedState == .armed }
+        #expect(entries(after: start).suffix(2) == ["activate(default, mixed)", "engine.keepRunning"])
+        // The switch stays on the whole time.
+        #expect(switches.isEmpty)
+    }
+
+    /// The wake phrase listener follows `.armed`, so the state changes with the event and not after the next answer of iOS.
+    @Test func theStateIsNotArmedFromTheMomentTheRouteLeavesTheGlasses() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        let gate = Gate()
+        session.availabilityGate = gate
+
+        session.send(Self.routeLost)
+
+        await waitUntil { gate.isWaiting }
+        #expect(voice.armedState == .starting)
+        session.availabilityGate = nil
+        gate.open()
+    }
+
+    /// iOS lists the glasses first and moves to them a moment later. The engine never runs on the phone in between.
+    @Test func armedModeWaitsUntilIOSUsesTheGlasses() async {
+        session.routeAfterActivation = Self.phoneRoute
+        session.listsGlasses = true
+        let arming = Task { await voice.setArmed(true) }
+        await waitUntil { clock.sleeperCount == 1 }
+        #expect(log.entries == ["permission", "activate(default, mixed)"])
+        #expect(voice.armedState == .starting)
+
+        session.routeAfterPreferring = Self.glassesRoute
+        clock.advance(by: .milliseconds(500))
+        await arming.value
+
+        #expect(log.entries == ["permission", "activate(default, mixed)", "engine.stop", "engine.keepRunning"])
+        #expect(voice.armedState == .armed)
+    }
+
+    @Test func glassesThatGoAwayWhileArmedModeStartsReleaseTheSession() async {
+        session.routeAfterActivation = Self.phoneRoute
+        session.listsGlasses = true
+        let arming = Task { await voice.setArmed(true) }
+        await waitUntil { clock.sleeperCount == 1 }
+
+        session.listsGlasses = false
+        clock.advance(by: .milliseconds(500))
+        await arming.value
+
+        #expect(voice.armedState == .stopped(.noGlasses))
+        #expect(log.entries.suffix(2) == ["engine.stop", "deactivate"])
+        #expect(!log.entries.contains("engine.keepRunning"))
+        #expect(clock.sleeperCount == 0)
+    }
+
+    /// iOS lists the glasses but stays on the phone. The app gives up and does not try for ever (ADR 0035).
+    @Test func glassesThatIOSNeverUsesStopArmedMode() async {
+        session.routeAfterActivation = Self.phoneRoute
+        session.listsGlasses = true
+        let arming = Task { await voice.setArmed(true) }
+        await passRetryWaits(9)
+        await arming.value
+
+        guard case .stopped(.refused) = voice.armedState else {
+            Issue.record("Expected a refusal, got \(voice.armedState)")
+            return
+        }
+        #expect(!log.entries.contains("engine.keepRunning"))
+        #expect(log.entries.last == "deactivate")
+    }
+
+    /// The glasses connect while iOS still answers "no glasses". The event comes only once.
+    @Test func glassesThatConnectDuringTheAnswerOfIOSAreNotMissed() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        let gate = Gate()
+        session.availabilityGate = gate
+        let arming = Task { await voice.setArmed(true) }
+        await waitUntil { gate.isWaiting }
+
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(Self.glassesConnected)
+        await settle()
+        session.availabilityGate = nil
+        gate.open()
+        await arming.value
+
+        await waitUntil { voice.armedState == .armed }
+    }
+
+    /// The glasses go away after iOS has answered "glasses", and before the app reads the answer.
+    @Test func anOldAnswerOfIOSDoesNotArmThePhone() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        let gate = Gate()
+        session.preferGate = gate
+        session.send(.routeChanged(Self.glassesRoute, reason: .routeConfigurationChange))
+        await waitUntil { gate.isWaiting }
+
+        session.routeAfterActivation = Self.phoneRoute
+        session.send(Self.routeLost)
+        await waitUntil { voice.armedState == .starting }
+        session.preferGate = nil
+        gate.open()
+        // The app asks again, hears "phone", and looks for the glasses once more after the wait.
+        await passRetryWaits(1)
+
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(!entries(after: start).contains("engine.keepRunning"))
+    }
+
+    /// The question by hand gets no audio. Armed mode still waits for the glasses.
+    @Test func aTurnThatFailsWhileWaitingDoesNotEndTheWait() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        session.activationError = Self.refusal
+        coordinator.trigger()
+        await passRetryWaits(9)
+        await waitUntil { coordinator.state == .idle }
+        #expect(coordinator.failure == .audio(String(describing: Self.refusal)))
+        #expect(voice.armedState == .stopped(.noGlasses))
+
+        session.activationError = nil
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(Self.glassesConnected)
+
+        await waitUntil { voice.armedState == .armed }
+    }
+
+    /// Only a device that connects tries again after a refusal. The changes that the app itself causes must not, or it
+    /// would try for ever.
+    @Test func glassesThatConnectAfterARefusalStartArmedMode() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.activationError = Self.refusal
+        let arming = Task { await voice.setArmed(true) }
+        await passRetryWaits(9)
+        await arming.value
+        #expect(voice.armedState == .stopped(.refused(String(describing: Self.refusal))))
+        session.activationError = nil
+        let start = log.entries.count
+
+        session.send(.routeChanged(Self.glassesRoute, reason: .categoryChange))
+        session.send(.inputsChanged)
+        await settle()
+        #expect(entries(after: start).isEmpty)
+
+        session.send(Self.glassesConnected)
+        await waitUntil { voice.armedState == .armed }
+    }
+
+    /// The talk button works on the phone. At the end the state is not `.armed`, or the listener would use the phone.
+    @Test func aTurnOnThePhoneNeverArmsThePhone() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        let start = log.entries.count
+
+        await startListening()
+        #expect(voice.armedState == .starting)
+        clock.advance(by: .seconds(6))
+        await waitUntil { coordinator.state == .idle }
+        #expect(voice.armedState != .armed)
+
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(entries(after: start).suffix(2) == ["engine.stop", "deactivate"])
+    }
+
+    @Test func glassesFoldedDuringATurnLeaveArmedModeWaiting() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        await startListening()
+
+        session.routeAfterActivation = Self.phoneRoute
+        session.send(Self.routeLost)
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(voice.armedState != .armed)
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(log.entries.suffix(2) == ["engine.stop", "deactivate"])
+    }
+
+    /// The press takes the audio and is stopped before it has it. The glasses connected in between.
+    @Test func glassesThatConnectDuringATurnThatNeverBeganStartArmedMode() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        session.activationError = Self.refusal
+        coordinator.trigger()
+        await waitUntil { clock.sleeperCount == 1 }
+        session.activationError = nil
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(Self.glassesConnected)
+        await settle()
+
+        coordinator.trigger()
+
+        await waitUntil { coordinator.state == .idle && voice.armedState == .armed }
+    }
+
+    /// The app was suspended while it waited, so it may have missed the glasses. Opening it looks again.
+    @Test func openingTheAppLooksForTheGlassesAgain() async {
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        await voice.rearmIfNeeded()
+        #expect(voice.armedState == .stopped(.noGlasses))
+
+        session.routeAfterActivation = Self.glassesRoute
+        await voice.rearmIfNeeded()
+
+        #expect(voice.armedState == .armed)
+    }
+
+    @Test func turningArmedOffWhileWaitingStaysOffWhenTheGlassesConnect() async {
+        let observer = observe()
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        await voice.setArmed(false)
+        #expect(voice.armedState == .off)
+
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(Self.glassesConnected)
+        session.finishEvents()
+        await observer.value
+        await settle()
+
+        #expect(log.entries == ["permission"])
+        #expect(voice.armedState == .off)
     }
 
     // MARK: A reset of the media services

@@ -12,6 +12,8 @@ struct TalkSection: View {
     let audio: AudioCheck
     /// Shown so a missed "Hey Aternis" can be explained on a real phone.
     let wakePhrase: WakePhraseListener
+    /// Tells if armed mode waits for the glasses. The wake phrase listener is off then (ADR 0044).
+    let voice: VoiceSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -26,7 +28,7 @@ struct TalkSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text("Hey Aternis: \(wakePhrase.status)")
+            Text("Hey Aternis: \(voice.armedState == .stopped(.noGlasses) ? "waiting for glasses" : wakePhrase.status)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             // The name and the type of the device, so it is clear if the glasses or the phone listen.

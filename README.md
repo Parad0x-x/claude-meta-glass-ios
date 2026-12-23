@@ -322,7 +322,8 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 
 6. Open Settings in the app and turn on "Armed mode". Tap "Done".
    - Expected: "Armed since" with the time, and the orange microphone dot of iOS. The line "Mic:" names the glasses with "(Bluetooth HFP)".
-   - Fold the glasses and wait 5 seconds. Expected: "Mic:" names the iPhone. Unfold them and put them on. Expected: "Mic:" names the glasses again within a few seconds, and "Hey Aternis:" says "listening". Say "Hey Aternis": you hear the start sound ([ADR 0042](docs/adr/0042-the-engine-follows-the-glasses-microphone.md)).
+   - Keep the app on the screen. Fold the glasses and wait 5 seconds. Expected: "Hey Aternis: waiting for glasses", and the orange dot goes away. Unfold them and put them on, and do not touch the phone. Expected: "Mic:" names the glasses again within a few seconds, and "Hey Aternis:" says "listening". Say "Hey Aternis": you hear the start sound ([ADR 0044](docs/adr/0044-listen-only-while-the-glasses-are-connected.md)).
+   - Take the glasses off without folding them and wait 10 seconds. Write down what "Hey Aternis:" says. The expected result is not known: Meta does not say if the microphone stays connected.
 7. Lock the phone. Wait 10 minutes. Unlock it and look at the app.
    - Expected: "Armed since" still shows the time of step 6. A later time, or "Armed mode stopped", means that iOS ended the app or took the audio. Write it down and stop here: the fix is in [ADR 0035](docs/adr/0035-armed-mode-keeps-the-engine-running.md).
 8. Lock the phone. Use the trigger, and ask a short question.
@@ -342,7 +343,7 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 12. Lock the phone and wait 30 minutes. Use the trigger and ask a short question.
     - Expected: it works as in step 8.
 13. With the phone locked, fold the glasses. Wait 10 seconds, unfold them and put them on. Use the trigger and ask a short question.
-    - Expected: the start sound and the answer play in the glasses.
+    - The expected result is not known. Without the glasses the app releases the microphone, and iOS then probably suspends it ([ADR 0044](docs/adr/0044-listen-only-while-the-glasses-are-connected.md)). If the trigger asks to unlock, open the app, wait for "Hey Aternis: listening", and try again. Write down if you had to open the app.
 
 ### E. Calls
 
@@ -410,7 +411,8 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
-| "Mic:" returns to the glasses after they were folded and unfolded with armed mode on, and "Hey Aternis" is heard through them | 4 | Not tested yet |
+| With the app on the screen, folded glasses show "waiting for glasses" and unfolded ones "listening" with no tap, and "Hey Aternis" is heard through them | 4 | Not tested yet |
+| What does "Hey Aternis:" say 10 seconds after the glasses were taken off and not folded? | 4 | Not tested yet |
 | Music with armed mode on, phone unlocked: does it play on while you ask, pause for the answer, and play on after the turn? Does "Hey Aternis" work again after that? | 4 | Not tested yet |
 | The same with the phone locked. Does the music pause, or does the answer play over it? Does a second question work? | 4 | Not tested yet |
 | Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |

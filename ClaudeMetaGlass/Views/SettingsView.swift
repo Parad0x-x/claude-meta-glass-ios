@@ -140,7 +140,8 @@ struct SettingsView: View {
             Text("""
             Keeps the microphone ready while the phone is locked, so a trigger can start a question. \
             iOS shows the orange microphone dot, and the battery drains faster. Music of other apps goes on, but \
-            the glasses play it at phone call quality. It pauses while Claude answers.
+            the glasses play it at phone call quality. It pauses while Claude answers. Without the glasses the \
+            microphone is off.
             """)
         }
     }

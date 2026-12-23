@@ -10,6 +10,10 @@ struct OtherAudioTests {
     private static let mixed = "activate(default, mixed)"
     private static let exclusive = "activate(default, exclusive)"
     private static let refusal = FakeAudioError(message: "no")
+    private static let glassesRoute = AudioRoute(
+        inputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)],
+        outputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)]
+    )
 
     private let log = CallLog()
     private let session: FakeAudioSession
@@ -22,7 +26,7 @@ struct OtherAudioTests {
     private let coordinator: TurnCoordinator
 
     init() {
-        session = FakeAudioSession(log: log, routeAfterActivation: .none)
+        session = FakeAudioSession(log: log, routeAfterActivation: Self.glassesRoute)
         session.otherAudioPlays = true
         engine = FakeEngine(log: log)
         let microphone = FakeMicrophonePermission(log: log)

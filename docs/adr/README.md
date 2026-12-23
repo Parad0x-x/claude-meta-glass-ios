@@ -51,3 +51,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0041](0041-only-a-sure-press-of-a-media-button-counts.md) | Only a media command that is always a press starts a question | Accepted |
 | [0042](0042-the-engine-follows-the-glasses-microphone.md) | Look for the glasses microphone after every route change, and build the engine again for it | Accepted |
 | [0043](0043-music-pauses-only-for-the-answer.md) | Music plays on while the app listens, and pauses only for the answer | Accepted |
+| [0044](0044-listen-only-while-the-glasses-are-connected.md) | Listen for the wake phrase only while the glasses are connected | Accepted |
