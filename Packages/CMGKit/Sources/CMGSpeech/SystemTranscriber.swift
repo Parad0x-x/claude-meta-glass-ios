@@ -61,6 +61,8 @@ public final class SystemTranscriber: Transcriber {
             for _ in 0..<Self.availabilityChecks {
                 try? await Task.sleep(for: Self.availabilityInterval)
                 guard !Task.isCancelled else {
+                    // cancel() came during the wait; end the stream so a reader is not left waiting.
+                    continuation.finish()
                     return
                 }
                 if recognizer.isAvailable {
