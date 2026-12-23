@@ -51,9 +51,22 @@ public final class SystemSpeaker: Speaker {
         }
         let utterance = AVSpeechUtterance(string: sentence)
         // For a language with no voice this is nil, and the synthesiser uses the system voice.
-        utterance.voice = AVSpeechSynthesisVoice(language: locale())
+        utterance.voice = Self.voice(for: locale())
         sentenceIDs[ObjectIdentifier(utterance)] = bookkeeping.enqueue()
         synthesizer.speak(utterance)
+    }
+
+    /// Aternis speaks English as a British woman: the best installed en-GB female voice, else the language's voice.
+    nonisolated static func voice(for language: String) -> AVSpeechSynthesisVoice? {
+        if language.hasPrefix("en") {
+            let british = AVSpeechSynthesisVoice.speechVoices()
+                .filter { $0.language == "en-GB" && $0.gender == .female }
+                .max { $0.quality.rawValue < $1.quality.rawValue }
+            if let british {
+                return british
+            }
+        }
+        return AVSpeechSynthesisVoice(language: language)
     }
 
     public func waitUntilFinished() async {
