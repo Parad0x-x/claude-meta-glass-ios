@@ -85,8 +85,7 @@ struct OverheardSpeechTests {
         func learn(_ heard: String, _ before: OverheardSpeech.Echo = .unknown) -> OverheardSpeech.Echo {
             OverheardSpeech.learn(from: heard, answer: Self.answer, before: before)
         }
-        #expect(learn("") == .none)
-        #expect(OverheardSpeech.learn(from: "", answer: "Noted, sir.", before: .unknown) == .unknown)
+        #expect(learn("") == .unknown)
         #expect(learn("The capital of France") == .heard)
         #expect(learn("the capitol of trance is Paris") == .heard)
         #expect(learn("what about Spain") == .unknown)
@@ -103,6 +102,22 @@ struct OverheardSpeechTests {
         #expect(OverheardSpeech.find(in: "Notice sir", answer: "Noted, sir.", echo: .heard) == nil)
         #expect(OverheardSpeech.find(in: "what about Spain", answer: "Noted, sir.", echo: .heard)?.firstWord == 0)
         #expect(OverheardSpeech.find(in: "stop", answer: "Noted, sir.", echo: .heard)?.firstWord == 0)
+    }
+
+    /// Found by a review: the answer goes on with "starts", and that looks like "stop".
+    @Test func stopCountsAlsoWhenTheNextWordOfTheAnswerIsLikeIt() {
+        let answer = "Your meeting with Sam starts at noon today."
+        #expect(own("Your meeting with Sam stop", answer: answer) == "stop")
+        #expect(own("Your meeting with Sam starts", answer: answer) == nil)
+    }
+
+    @Test(arguments: ["Oh", "oh", "Um, oh"])
+    func ohIsNoNumber(heard: String) {
+        #expect(OverheardSpeech.find(in: heard, answer: Self.answer, echo: .none) == nil)
+    }
+
+    @Test func aVeryLongWordDoesNotCrash() {
+        #expect(own("ok up-to-the-minutely-news-and-weather-reports", answer: "Up-to-the-minute news.") != "ok")
     }
 
     @Test func oneWordMustStayLonger() {

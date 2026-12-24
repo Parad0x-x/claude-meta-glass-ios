@@ -22,13 +22,15 @@ words came through while the app spoke. And the app knows the text of the answer
    is lost, and no cue plays into the words. "Um" is not a word. The recognition also goes on when the answer ends by itself or by a press, because the
    user may have started to speak just before. Only when the microphone hears the app does a new one start then.
 3. `OverheardSpeech` finds the words of the user. The app learns while it speaks if the microphone hears it:
-   - **No:** nothing was heard in the first 2.5 seconds of an answer, or in a whole answer of ten words. Every word is from the user, also a word of the
+   - **No:** nothing was heard while an answer was spoken for 2.5 seconds. Every word is from the user, also a word of the
      answer ("the landing page" after "the landing page or the website?"). One word must stay for 0.7 seconds, more words for 0.3 seconds.
    - **Yes:** a part of the text is like the answer, also with some wrong letters. Only what comes after it counts, and it needs three words, one of them
      not in the answer. They must stay for a second.
    - **Not known yet:** the start of the first answer. Words that stand in the answer one after the other do not count. Others must stay for a second.
+   - A longer answer in which nothing is heard sets it back to "no". The user may only have repeated a part of an answer.
    - "Stop" and the wake phrase always count. A number is only a number, because "5:30" can come back as "five thirty".
 4. "Stop", "wait", "hold on" or only "Hey Aternis" is not sent. The voice stops, and the user has the 6 seconds of every follow-up question.
+   A question that comes then is sent without it, so "stop" and later "what time is it" is a question about the time.
    The wake phrase before a question is cut off.
 5. The gateway ends a goodbye, such as "you can sleep", with the stop reason `end_conversation`. The app then speaks the reply, plays the end cue and
    ends the turn. In armed mode only the wake phrase, a tap or the button starts the next one. An older gateway never sends it.

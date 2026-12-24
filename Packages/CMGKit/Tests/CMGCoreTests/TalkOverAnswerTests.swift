@@ -187,6 +187,24 @@ struct TalkOverAnswerTests {
         #expect(gateway.requests.last?.text == "what about Spain")
     }
 
+    /// The recogniser writes one text for both. "Stop what time is it" would not be a question about the time.
+    @Test(arguments: [
+        ("stop", "Stop what time is it", "what time is it"),
+        ("hold on", "Hold on a second um what about Spain", "what about Spain"),
+        ("Hey Aternis", "Hey Aternis what about Spain", "what about Spain"),
+    ])
+    func stopIsNotPartOfTheQuestionAfterIt(first: String, all: String, question: String) async {
+        _ = await askUntilTheAnswerPlays()
+        await hear(first)
+        await wait(700)
+        #expect(coordinator.state == .listening)
+        await wait(2_000)
+        await hear(all)
+        #expect(coordinator.transcript == question)
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == question)
+    }
+
     @Test func withoutWordsTheAppListensAsBeforeAndTheListenerComesBack() async {
         let end = await askUntilTheAnswerPlays()
         end.open()
@@ -244,6 +262,81 @@ struct TalkOverAnswerTests {
     }
 
     /// Nothing was heard, so the same recognition goes on through the start cue, and no first word is lost.
+    /// The user goes on a moment after the end. The words must not be sent before that.
+    @Test(arguments: [false, true])
+    func wordsJustBeforeTheEndAreNotCut(isPress: Bool) async {
+        let end = await askUntilTheAnswerPlays()
+        await hear("what about")
+        await wait(100)
+        if isPress {
+            coordinator.trigger()
+        } else {
+            end.open()
+        }
+        await waitUntil { coordinator.state == .listening }
+        await settle()
+        await wait(1_000)
+        #expect(coordinator.state == .listening)
+        await hear("what about Spain")
+        await wait(2_200)
+        #expect(gateway.requests.map(\.text) == ["A question", "what about Spain"])
+    }
+
+    /// The recognition of the answer is old, and may end soon. The user still has the whole time for a question.
+    @Test(arguments: [false, true])
+    func aRecogniserThatEndsAfterTheAnswerStartsAgain(fails: Bool) async {
+        let end = await askUntilTheAnswerPlays()
+        end.open()
+        await waitUntil { coordinator.state == .listening && startCues == 2 }
+        await wait(500)
+        fails ? transcriber.fail(CancellationError()) : transcriber.finish()
+        await settle()
+        #expect(coordinator.state == .listening)
+        await hear("tell me more")
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "tell me more")
+    }
+
+    /// The recogniser can be slower than a short answer.
+    @Test func theAppDoesNotAskItsOwnWords() async {
+        let end = await askUntilTheAnswerPlays("It is sunny in Austin.", isStart: true)
+        await wait(1_500)
+        end.open()
+        await waitUntil { coordinator.state == .listening }
+        await hear("It is sunny in Austin")
+        await wait(6_000)
+        #expect(gateway.requests.count == 1)
+    }
+
+    /// The user repeated a part of an answer, and the app took it for its own voice. A silent answer puts that right.
+    @Test func theAppLearnsAgainThatTheGlassesDoNotHearIt() async {
+        var end = await askUntilTheAnswerPlays(isStart: true)
+        await hear("The capital of France")
+        end.open()
+        await waitUntil { coordinator.state == .listening && startCues == 2 }
+        for isLearned in [false, true] {
+            await hear("and Spain")
+            await wait(2_200)
+            await waitUntil { coordinator.state == .thinking }
+            end = Gate()
+            speaker.finishGate = end
+            gateway.send(.delta(Self.answer))
+            gateway.send(.done(TurnSummary(stopReason: "end_turn", firstTokenMilliseconds: 300, totalMilliseconds: 900)))
+            gateway.finish()
+            await waitUntil { end.isWaiting && transcriber.isTranscribing }
+            await wait(2_500)
+            guard isLearned else {
+                end.open()
+                await waitUntil { coordinator.state == .listening }
+                continue
+            }
+            await hear("why")
+            await wait(700)
+            #expect(coordinator.state == .listening)
+            #expect(coordinator.transcript == "why")
+        }
+    }
+
     @Test func theAnswerToAQuestionOfTheAppCanUseItsWords() async {
         let end = await askUntilTheAnswerPlays("There are two of them. Did you mean the landing page or the website?")
         end.open()
@@ -292,6 +385,41 @@ struct TalkOverAnswerTests {
         #expect(gateway.requests.last?.text == "try again please")
     }
 
+    @Test func wordsOverTheErrorOfTheFirstQuestionAreAQuestion() async {
+        await firstQuestionFails()
+        await hear("what about Spain then")
+        await wait(1_000)
+        #expect(coordinator.state == .listening)
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "what about Spain then")
+    }
+
+    /// The question before went on with the recognition of an answer. That must not look like words over the error.
+    @Test func anErrorThatNobodySpeaksOverEndsTheTurn() async {
+        let end = await askUntilTheAnswerPlays()
+        end.open()
+        await waitUntil { coordinator.state == .listening && startCues == 2 }
+        await hear("and Spain")
+        await wait(2_200)
+        await waitUntil { coordinator.state == .thinking }
+        speaker.finishGate = nil
+        gateway.finish(throwing: GatewayError(code: .unknown, message: "x"))
+        await waitUntil { coordinator.state == .idle }
+        #expect(coordinator.failure != nil)
+    }
+
+    private func firstQuestionFails() async {
+        await voice.setArmed(true)
+        let end = Gate()
+        speaker.finishGate = end
+        coordinator.trigger()
+        await waitUntil { transcriber.isTranscribing }
+        transcriber.send(.final("A question"))
+        await waitUntil { coordinator.state == .thinking }
+        gateway.finish(throwing: GatewayError(code: .unknown, message: "x"))
+        await waitUntil { coordinator.state == .speaking && end.isWaiting && transcriber.isTranscribing }
+    }
+
     @Test func aCallEndsItAtOnce() async {
         let events = Task { await coordinator.observeAudioSession() }
         defer {
@@ -334,6 +462,15 @@ struct TalkOverAnswerTests {
         let next = await askUntilTheAnswerPlays()
         next.open()
         await waitUntil { coordinator.state == .listening && transcriber.isTranscribing }
+    }
+
+    @Test func wordsJustBeforeTheEndOfTheGoodbyeGoOnToo() async {
+        let end = await askUntilTheAnswerPlays("Very good, sir.", stopReason: "end_conversation")
+        await hear("one more thing")
+        end.open()
+        await settle()
+        #expect(coordinator.state == .listening)
+        #expect(coordinator.transcript == "one more thing")
     }
 
     @Test func wordsOverTheGoodbyeGoOnWithTheConversation() async {

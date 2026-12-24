@@ -68,14 +68,10 @@ enum OverheardSpeech {
         return Finding(firstWord: offset + first, settle: settleInDoubt)
     }
 
-    /// What a text over an answer tells about the microphone. An empty text counts at the end of the answer.
+    /// What a text over an answer tells about the microphone.
     static func learn(from heard: String, answer: String, before: Echo) -> Echo {
         let words = tokens(heard.split(whereSeparator: \.isWhitespace)[...]).filter { !$0.isEmpty }
         let spoken = tokens(answer.split(whereSeparator: \.isWhitespace)[...]).filter { !$0.isEmpty }
-        if words.isEmpty {
-            // In a short answer the recogniser can be too slow to write anything.
-            return before == .unknown && spoken.count > 9 ? .none : before
-        }
         // The user can repeat a few words of the answer, but not many.
         let isEcho = isPart(words, of: spoken) || (before != .none && endOfEcho(in: words, spoken: spoken) != nil)
         return isEcho && words.count > (before == .none ? 4 : 2) ? .heard : before
@@ -88,13 +84,22 @@ enum OverheardSpeech {
         return rest.allSatisfy { hushWords.contains($0) || aroundHush.contains($0) } && (rest.isEmpty ? name != nil : rest.contains(where: hushWords.contains))
     }
 
+    /// The question after "stop" or "hold on a second".
+    static func question(after hush: String) -> String {
+        let words = (WakePhrase.textAfter(in: hush) ?? hush).split(whereSeparator: \.isWhitespace)
+        return words.drop { word in
+            SpokenText.words(in: String(word)).allSatisfy { hushWords.contains($0) || aroundHush.contains($0) || fillers.contains($0) }
+        }.joined(separator: " ")
+    }
+
     /// The letters of every word. A number is "#", because the recogniser writes "5:30" or "five thirty". The other words of the same
     /// number are empty, so every word keeps its index.
     private static func tokens(_ words: ArraySlice<Substring>) -> [String] {
         var isInNumber = false
         return words.map { word in
             let letters = word.lowercased().filter { $0.isLetter || $0.isNumber }
-            let isNumber = letters.contains(where: \.isNumber) || SpokenText.numberWords.contains(letters)
+            // "Oh" is a number word too, but alone it is only a sound.
+            let isNumber = letters.contains(where: \.isNumber) || (SpokenText.numberWords.contains(letters) && !fillers.contains(letters))
             defer {
                 isInNumber = isNumber
             }
@@ -150,8 +155,9 @@ enum OverheardSpeech {
             end = next
             // What comes next in the answer, and looks like it, is still the app: "this same" for "the Seine".
             let left = words[next...].joined()
-            let following = String(answer[(match.endInAnswer - (next == last ? covered : 0))...].prefix(left.count))
-            guard next < words.count, WakePhrase.distance(left, following) * 2 > left.count else {
+            let following = String(answer[max(0, match.endInAnswer - (next == last ? covered : 0))...].prefix(left.count))
+            guard next < words.count, WakePhrase.distance(left, following) * 2 > left.count
+                || (left != following && asksNothing(words[next...].joined(separator: " "))) else {
                 return words.count
             }
         }
