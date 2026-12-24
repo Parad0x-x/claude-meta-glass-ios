@@ -27,5 +27,5 @@ This supersedes decision D8 of the plan (first a phrase rule in the app, then a 
 - Without the new fields nothing changes. An older app never gets a `look` event, and it ignores events it does not know.
 - The question travels twice. It is short.
 - The user hears nothing while the camera runs, also no cue at the end of a clip. The answer tells that it is done.
-- The gateway needs an H.265 decoder.
+- The gateway needs an H.265 decoder. `HEVCStream` replaces the lengths with Annex B start codes and puts the VPS, SPS and PPS before each key frame. The recording starts at the first such frame.
 - Not chosen: a phrase rule in the app (every new phrase needs a new install), JPEG made in the app (a second path, and the app would need a video decoder), Wi-Fi for the camera (it takes the phone off its network and needs a paid Apple account).
