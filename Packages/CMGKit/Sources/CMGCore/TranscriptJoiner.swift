@@ -42,7 +42,7 @@ public struct TranscriptJoiner: Sendable {
         let mayStartAgain = isPartOver || time - lastSpeech >= Self.pause
         // The mark can come with the same words in another writing: "two plus two" as "2 + 2".
         let isRewritten = endsPart && !isPartOver && SpokenText.differOnlyInNumbers(old, new)
-        if !old.isEmpty, !isRewritten, mayStartAgain ? !Self.goesOn(old, new) : new.count * 2 < old.count {
+        if !old.isEmpty, !isRewritten, mayStartAgain ? !Self.goesOn(old, new, afterMark: isPartOver) : new.count * 2 < old.count {
             keepPart()
         }
         if new.count > SpokenText.words(in: part).count {
@@ -69,10 +69,10 @@ public struct TranscriptJoiner: Sendable {
     }
 
     /// True when the new words are the old ones, corrected or with more words after them. A new part starts with a word or two.
-    private static func goesOn(_ old: [String], _ new: [String]) -> Bool {
+    private static func goesOn(_ old: [String], _ new: [String], afterMark: Bool) -> Bool {
         // The second test is for a last word that grew, and for a language without spaces. "Now" after "No" is a new part.
         (new.count >= old.count && old.filter(new.contains).count * 2 > old.count)
-            || ((old.count > 1 || hasNoSpaces(old) || old[0].contains(where: \.isNumber)) && letters(new).hasPrefix(letters(old)))
+            || ((old.count > 1 || hasNoSpaces(old) || (!afterMark && old[0].contains(where: \.isNumber))) && letters(new).hasPrefix(letters(old)))
     }
 
     /// Without the signs, because the recogniser moves them: "98454" and "984-546".

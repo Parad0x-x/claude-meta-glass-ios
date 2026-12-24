@@ -51,7 +51,8 @@ We will wait longer after the last words, longer still when the user is not done
 5. `TranscriptJoiner` keeps the words from before a pause. A result is a new part when the last one had metadata, or when nothing new came for
    1 s, and the result does not go on with the old words. It is also a new part when it has less than half of the words. Every other result corrects
    the running part and replaces it. When it is not clear, a word too many is better than a lost sentence. A
-   result with metadata that only writes the numbers in digits ("two plus two" as "2 + 2") is no new part. When a result has fewer words than the last
+   result with metadata that only writes the numbers in digits ("two plus two" as "2 + 2"), or corrects a number in a sentence ("Pay 15" as "Pay 50"),
+   is no new part. A number alone, without metadata, goes on when the next text starts with the same digits ("555", "555-1234"). When a result has fewer words than the last
    one, the 1 s count from the last added word, so a late correction does not hide the pause.
 6. When the recogniser ends by itself after the first words, with a final text or an error, a new recognition goes on with the same question. This
    covers the limit of one minute too. Only the timers of the coordinator end the question. When the recogniser ends before any words, the rules of
@@ -71,7 +72,7 @@ We will wait longer after the last words, longer still when the user is not done
 - A late correction of a word starts the wait again, so the answer can come up to 2.2 s later. Ending sooner could cut the user off.
 - Joining can go wrong in rare cases. Numbers that Apple writes in digits after a pause of 1 s, without metadata, are there twice, and so is a
   name that changes with the metadata. A new part that is as long as the old one and starts less than 1 s after a late correction replaces it. One word that is replaced by one other word after a pause of 1 s counts as new, so a late correction can leave a
-  word too many. A user who starts the sentence again after a pause can lose the first start of it.
+  word too many. A number alone is lost when the next part starts with the same digits ("3", "30 minutes timer"). A user who starts the sentence again after a pause can lose the first start of it.
 - Words can be lost for a moment when the recogniser stops at its limit in the middle of a sentence. The recognition on the phone has no limit.
 - `SystemTranscriber` sends no final text any more. `TranscriptUpdate.final` stays in the protocol, and the coordinator still ends at once for it.
 - The tests cover the rules on the PC. `SystemTranscriber` needs Xcode and the phone.

@@ -30,7 +30,8 @@ enum SpokenText {
                 .filter { word in !numberWords.contains(word) && !word.contains(where: \.isNumber) && word.contains(where: \.isLetter) }
         }
         return new.contains { $0.contains(where: \.isNumber) } && withoutNumbers(old) == withoutNumbers(new)
-            && old.contains { $0.split(separator: "-").contains { numberWords.contains(String($0)) } }
+            // Numbers alone are two groups, "555" and "1234", unless the old one was in words.
+            && (!withoutNumbers(old).isEmpty || old.contains { $0.split(separator: "-").contains { numberWords.contains(String($0)) } })
     }
 
     // Each list has the words that stand at the end of an unfinished sentence far more often than at the end of a whole one.

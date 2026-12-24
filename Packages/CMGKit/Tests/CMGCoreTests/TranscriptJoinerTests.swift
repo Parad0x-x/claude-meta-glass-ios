@@ -85,6 +85,8 @@ struct TranscriptJoinerTests {
         #expect(join(Result(1, "Open the deck"), Result(3, "Close the report.", endsPart: true)) == "Open the deck Close the report.")
         #expect(join(Result(1, "Remind me at"), Result(3, "5:30.", endsPart: true)) == "Remind me at 5:30.")
         #expect(join(Result(1, "555"), Result(2.6, "1234.", endsPart: true)) == "555 1234.")
+        // The mark ends a number too.
+        #expect(join(Result(1, "3"), Result(2.2, "3.", endsPart: true), Result(2.6, "30"), Result(3.2, "30 minutes timer")) == "3. 30 minutes timer")
     }
 
     // MARK: The recogniser only corrects itself
@@ -99,6 +101,8 @@ struct TranscriptJoinerTests {
         ] {
             #expect(join(Result(1, words), Result(3, digits, endsPart: true)) == digits)
         }
+        // A number that was misheard.
+        #expect(join(Result(1, "Pay 15"), Result(2.4, "Pay 50.", endsPart: true)) == "Pay 50.")
         // And the next part is still a new one.
         #expect(join(Result(1, "Remind me at five thirty"), Result(3, "Remind me at 5:30.", endsPart: true), Result(3.5, "to"), Result(3.8, "to call"))
             == "Remind me at 5:30. to call")
