@@ -111,7 +111,8 @@ This works from Milestone 3. Start the gateway first: in the gateway repository,
 5. Tap "Save token". The app keeps the token in the Keychain (the iOS store for secrets) and never shows it again. The text under the field changes to "A token is saved".
 6. Under "Language", check the language that you speak. It starts as the language of the phone with its region, for example `en-US` ([ADR 0029](docs/adr/0029-default-speech-language.md)).
 7. "PC voice" plays the answer with the voice that the gateway sends. The iPhone voice speaks when the gateway sends no sound. With a gateway that never sends sound, turn it off: the answer then starts sooner ([ADR 0046](docs/adr/0046-play-the-voice-of-the-gateway.md)).
-8. Tap "Done". The Home screen checks the gateway and shows one of these lines:
+8. "Wait after you stop talking" is how long the app waits after your last word before it answers: 2.2 seconds, or a value from 1.0 to 4.0. When your words sound unfinished, it waits 1.8 seconds longer ([ADR 0051](docs/adr/0051-wait-for-the-rest-of-the-question.md)).
+9. Tap "Done". The Home screen checks the gateway and shows one of these lines:
 
 | Line on the Home screen | What it means | What to do |
 | --- | --- | --- |
@@ -138,7 +139,7 @@ claude-meta-glass-ios/
 │   ├── Assets.xcassets
 │   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
-│                            SettingsView (address, token, language, PC voice, glasses, armed mode), AudioCheckSection; later DebugView
+│                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode), AudioCheckSection; later DebugView
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
@@ -215,7 +216,7 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 8. Put the glasses on. On the Home screen, press "Talk". The first time, iOS asks for the microphone and then for speech recognition. Allow both.
    - Expected: you hear the start sound in the glasses. The button says "Stop" and the state line says "State: listening".
 9. Ask a question in one go, for example "Why is the sky blue?"
-   - Expected: your words appear under "You said" while you speak. About a second after you stop, you hear the confirm sound, and the state changes to "thinking".
+   - Expected: your words appear under "You said" while you speak. About two seconds after you stop, you hear the confirm sound, and the state changes to "thinking".
    - Write down if the text under "You said" matches your words. This is the recognition test with the glasses microphone.
    - Write down if the first question after Talk is lost or cut off (the input can move to the glasses a moment after the session starts).
 10. Wait for the answer.
@@ -235,8 +236,8 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
       - "Speech": from the press of "Talk" to the moment the app treated your question as final. For a follow-up question it counts from the end of the last answer. It includes the start sound.
       - "End of speech → first text": the wait for the gateway. It includes the confirm sound, which plays before the question is sent. Plan target: under 1.0 s.
       - "First text → first sound": the time until the voice starts. Plan target: under 0.8 s.
-      - "End of speech → first sound": target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait. The screen says so under the row.
-    - When you stop speaking, the app waits 1.2 s of silence before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 1.2 s longer than the last row, and the plan's 3 s total is met when the last row is under 1.8 s ([ADR 0030](docs/adr/0030-times-on-screen.md)).
+      - "End of speech → first sound": target under 1.8 s, the sum of the two rows above. The screen says so under the row.
+    - When you stop speaking, the app waits 2.2 s, or the value in Settings, before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 2.2 s longer than the last row, and more after an unfinished sentence ([ADR 0030](docs/adr/0030-times-on-screen.md), [ADR 0051](docs/adr/0051-wait-for-the-rest-of-the-question.md)).
     - The values stay on the screen after the turn ends. The next spoken answer replaces them. An answer that fails, that has no sentence, or that you stop before you hear it, leaves the values of the last spoken answer.
 17. Do steps 15 and 16 two more times. Write down the four values of each of the three answers.
 
@@ -285,13 +286,31 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 36. Press "Talk". Scroll down to "Audio check" while the app listens.
     - Expected: the controls of the audio check are grey until the turn ends. The audio check and a voice turn cannot share the microphone ([ADR 0028](docs/adr/0028-input-bus-ownership.md)). Press "Stop" to end the turn.
 
+### E. Pauses in a question
+
+The numbers are times after your last word. Look at "You said" after each step ([ADR 0051](docs/adr/0051-wait-for-the-rest-of-the-question.md)).
+
+37. Press "Talk" and ask "What is two plus two?"
+    - Expected: the confirm sound comes after about 2 seconds.
+38. Say "Tell me about", stop for 3 seconds, then say "the moon."
+    - Expected: one question. "You said" shows all words, each only once.
+39. Say "I like long walks in the city and", stop for 3 seconds, then say "I like short books in the evening."
+    - Expected: one question with both halves. If the first half is gone, or stands there twice, write down the text.
+40. Say "Tell me about the moon", then a long "ummm" of 2 seconds, then "and the sun."
+    - Expected: one question. Do the same with a soft "ummm". Write down if the app stops you.
+41. Speak for about 90 seconds, for example tell what you did today, with some pauses.
+    - Expected: one question with everything you said. Write down which words are missing.
+42. In a noisy place, or next to a television, ask a short question.
+    - Expected: the confirm sound comes after 5 seconds at the latest, when the app writes no words of other people.
+43. If the app still stops you, or feels slow, change "Wait after you stop talking" in Settings. Write down the value that feels right.
+
 Milestone 3 is done when the steps for these points pass, and the time is written down:
 
 - Ask a question and hear the answer in the glasses (steps 8 to 10).
 - A follow-up question works without pressing again (step 11).
 - "Interrupt" stops the voice at once (step 12).
 - With the network off (and with the gateway stopped), you hear a short error sentence: "I can't reach the gateway." (steps 27 and 24), at once or after at most about 20 seconds.
-- The time from end of speech to first sound is measured, with a target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait (steps 15 to 17).
+- The time from end of speech to first sound is measured, with a target under 1.8 s (steps 15 to 17). The wait after your last word is not in it.
 
 In the iOS Simulator, the audio engine can stop the app with an audio-service timeout when the audio service of the Mac is stuck. This happened on 4 December 2026, also with the Milestone 2 build, so it is not a bug of the app. Restarting the audio service (`sudo killall coreaudiod` stops it, and macOS starts it again) or restarting the Mac should fix it.
 
@@ -397,7 +416,7 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Folding and unfolding the glasses changes the route on the Home screen | 2 | Yes (2026-12-04): the audio moves between the glasses and the iPhone. |
 | The recording plays back in the glasses | 2 | Yes (2026-12-04), in `.default` mode. |
 | Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | `.default` (2026-12-04). Playback test, three runs each: `.default` played back fully 3 of 3 times. `.voiceChat` played back fully once, once with the first half cut off, and once with no sound. `.voiceChat` ran without voice processing in the audio engine, so it was not a full test. Re-test after the engine fix ([ADR 0017](docs/adr/0017-rebuild-engine-and-retry-once.md)), same day: `.default` 3 of 3, `.voiceChat` 2 of 3. Recognition quality itself is compared in Milestone 3. See [ADR 0016](docs/adr/0016-default-audio-mode.md). |
-| Time from the end of speech to the first sound of the answer (target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait). Write the four time values of three answers here. | 3 | Not measured yet. |
+| Time from the end of speech to the first sound of the answer (target under 1.8 s, without the wait after your last word). Write the four time values of three answers here. | 3 | Not measured yet. |
 | A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Yes (reported 2026-12-19). |
 | "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Yes (reported 2026-12-19). |
 | With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway.", at once or after at most about 20 seconds. Write down how long the wait was. | 3 | Yes (2026-12-19): the app said the sentence at once, with no wait. |
@@ -410,6 +429,10 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | A sentence plays right after an interruption (after the voice was stopped at once, the next sentence is spoken) | 3 | Yes (reported 2026-12-19). |
 | Speech recognition works with the glasses microphone (Bluetooth HFP, 8 or 16 kHz), in `.default` mode ([ADR 0016](docs/adr/0016-default-audio-mode.md)) | 3 | Yes (reported 2026-12-19). |
 | Saying nothing for 6 s ends the turn with the end sound and no error sentence | 3 | Yes (reported 2026-12-19). |
+| After a pause of 2 to 3 seconds in a question, are the words from before and after it both there, and only once? | 3 | Not tested yet |
+| Does "ummm" hold the question open, a loud one and a soft one? | 3 | Not tested yet |
+| A question of 90 seconds: are all words there? | 3 | Not tested yet |
+| Which value of "Wait after you stop talking" feels right? | 3 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone unlocked | 4 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |

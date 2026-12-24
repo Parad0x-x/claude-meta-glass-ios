@@ -22,7 +22,7 @@ Milestone 4 (hands-free trigger and background): the code is done. It added arme
 - `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
 - `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and `Intents/` (`StartListeningIntent` and its Siri phrases).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the parts that decide when a question is complete (`SpokenText`, `VoiceActivity`, `TranscriptJoiner`, ADR 0051), the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
   - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
   - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
@@ -41,7 +41,7 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 362 of 521, in seconds. Run it after every change (ADR 0048):
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 398 of 557, in seconds. Run it after every change (ADR 0048):
 
 ```
 wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh
