@@ -7,6 +7,8 @@ public struct ListeningLimits: Sendable {
     public var silence: Duration
     /// Added to `silence` when the text stops in the middle of a sentence.
     public var unfinishedExtra = Duration.milliseconds(1_800)
+    /// How long after the last new words a voice without words, such as "ummm", can hold the question. A television is a voice too.
+    public var voiceHold = Duration.seconds(5)
     /// The longest question, counted from the first words. Then the text counts as final.
     public var longestSentence = Duration.seconds(120)
     /// When the user says nothing for this long after listening starts, the turn ends.
@@ -16,9 +18,10 @@ public struct ListeningLimits: Sendable {
         self.silence = silence
     }
 
-    /// How long after the last new words the text is the question.
-    func wait(after text: String, locale: String) -> Duration {
-        SpokenText.soundsUnfinished(text, locale: locale) ? silence + unfinishedExtra : silence
+    /// When the text is the question, if nothing more comes. All times are on one clock.
+    func endOfQuestion(_ text: String, locale: String, lastWords: Duration, lastVoice: Duration?) -> Duration {
+        let wait = SpokenText.soundsUnfinished(text, locale: locale) ? silence + unfinishedExtra : silence
+        return max(lastWords + wait, min((lastVoice ?? .zero) + wait, lastWords + voiceHold))
     }
 }
 
@@ -594,6 +597,12 @@ public final class TurnCoordinator {
         var heardWords = false
         /// When the last new words came.
         var lastWords = Duration.zero
+        /// How long the silence must still last until the text is the question.
+        func silenceLeft() -> Duration {
+            let now = clock.now()
+            let lastVoice = transcriber.timeSinceVoice.map { now - $0 }
+            return limits.endOfQuestion(transcript, locale: locale, lastWords: lastWords, lastVoice: lastVoice) - now
+        }
         // The stream ends only when the task is cancelled, because `continuation.finish()` runs in `defer`.
         for await input in inputs {
             // An input that was already on its way when the turn was cancelled is dropped.
@@ -621,7 +630,7 @@ public final class TurnCoordinator {
                 if hasNewWords {
                     lastWords = clock.now()
                 }
-                timers.start(.silence, after: lastWords + limits.wait(after: text, locale: locale) - clock.now())
+                timers.start(.silence, after: silenceLeft())
             case let .transcript(.final(text)):
                 transcript = text
                 return endOfSpeech()
@@ -639,6 +648,12 @@ public final class TurnCoordinator {
             case let .timerFired(timer, id):
                 guard timers.isRunning(timer, id: id) else {
                     // The timer was restarted or stopped after it fired.
+                    continue
+                }
+                // The user may have made a sound without words since the timer started.
+                let left = silenceLeft()
+                if timer == .silence, left > .zero {
+                    timers.start(.silence, after: left)
                     continue
                 }
                 // Silence and the longest sentence make the text final. With no speech, it is empty.
@@ -673,7 +688,7 @@ private enum ListeningInput: Sendable {
 }
 
 private enum ListeningTimer: Sendable, Hashable {
-    /// Restarts with every new word.
+    /// Restarts with every new word, and after a voice without words.
     case silence
     /// Starts at the first words.
     case longestSentence

@@ -16,6 +16,10 @@ public protocol Transcriber: AnyObject {
     /// The stream throws when recognition fails.
     func transcribe(locale: String) -> AsyncThrowingStream<TranscriptUpdate, any Error>
 
+    /// How long ago the microphone last heard a voice, also one that said no words, such as "ummm" (ADR 0051).
+    /// Nil when it heard none since the last `transcribe(locale:)`.
+    var timeSinceVoice: Duration? { get }
+
     /// Stops listening and drops the text.
     func cancel()
 }

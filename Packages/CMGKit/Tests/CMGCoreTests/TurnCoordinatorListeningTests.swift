@@ -1,4 +1,4 @@
-import CMGCore
+@testable import CMGCore
 import Foundation
 import Observation
 import Testing
@@ -89,6 +89,7 @@ struct TurnCoordinatorListeningTests {
         let limits = ListeningLimits()
         #expect(limits.silence == .milliseconds(2_200))
         #expect(limits.unfinishedExtra == .milliseconds(1_800))
+        #expect(limits.voiceHold == .seconds(5))
         #expect(limits.longestSentence == .seconds(120))
         #expect(limits.noSpeech == .seconds(6))
     }
@@ -162,6 +163,82 @@ struct TurnCoordinatorListeningTests {
 
         await waitUntil { coordinator.state == .thinking }
         #expect(gateway.requests.map(\.text) == ["Add milk."])
+    }
+
+    // MARK: listening + a voice without words
+
+    /// Moves the time to the end of the silence wait, and waits until the coordinator has started a new one.
+    private func advanceToANewWait(by duration: Duration) async {
+        clock.advance(by: duration)
+        #expect(clock.sleeperCount == 1)
+        await waitUntil { clock.sleeperCount == 2 }
+        #expect(coordinator.state == .listening)
+    }
+
+    @Test func aVoiceWithoutWordsStartsTheWaitAgain() async {
+        await startListening()
+        await hear("Status update")
+        // "Ummm", until 0.2 s before the end of the wait.
+        transcriber.timeSinceVoice = .milliseconds(200)
+        await advanceToANewWait(by: .milliseconds(2_200))
+
+        // Nothing after it. The wait counts from the end of the sound.
+        transcriber.timeSinceVoice = .milliseconds(2_200)
+        clock.advance(by: .milliseconds(1_999))
+        #expect(clock.sleeperCount == 2)
+        clock.advance(by: .milliseconds(1))
+
+        await waitUntil { coordinator.state == .thinking }
+        #expect(gateway.requests.map(\.text) == ["Status update"])
+    }
+
+    @Test func aSoundThatNeverEndsHoldsTheQuestionForFiveSeconds() async {
+        await startListening()
+        await hear("Status update")
+        // A television.
+        transcriber.timeSinceVoice = .zero
+        await advanceToANewWait(by: .milliseconds(2_200))
+        await advanceToANewWait(by: .milliseconds(2_200))
+
+        clock.advance(by: .milliseconds(600))
+
+        await waitUntil { coordinator.state == .thinking }
+        #expect(coordinator.timings?.endOfSpeech == .seconds(5))
+    }
+
+    @Test func newWordsStartTheFiveSecondsAgain() async {
+        await startListening()
+        await hear("I want")
+        transcriber.timeSinceVoice = .zero
+        await advanceToANewWait(by: .seconds(4))
+        await hear("I want the bill")
+
+        await advanceToANewWait(by: .milliseconds(2_200))
+        await advanceToANewWait(by: .milliseconds(2_200))
+        clock.advance(by: .milliseconds(600))
+
+        await waitUntil { coordinator.state == .thinking }
+        #expect(coordinator.timings?.endOfSpeech == .seconds(9))
+    }
+
+    @Test func theVoiceOfTheWordsDoesNotMakeTheWaitLonger() async {
+        await startListening()
+        await hear("Status update")
+        // The recogniser writes the words a moment after they were said.
+        transcriber.timeSinceVoice = .milliseconds(2_500)
+
+        clock.advance(by: .milliseconds(2_200))
+
+        await waitUntil { coordinator.state == .thinking }
+    }
+
+    @Test func aLongChosenWaitIsNotCutByTheFiveSeconds() {
+        // 4 s chosen, and the sentence is not finished: 5.8 s, with or without a sound.
+        let limits = ListeningLimits(silence: .seconds(4))
+        for lastVoice in [nil, Duration.seconds(105)] {
+            let end = limits.endOfQuestion("I want", locale: "en-US", lastWords: .seconds(100), lastVoice: lastVoice)
+            #expect(end == .milliseconds(105_800))
+        }
     }
 
     @Test func theUserChoosesTheSilenceWait() async {
@@ -322,6 +399,16 @@ struct TurnCoordinatorListeningTests {
         #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
         #expect(coordinator.failure == nil)
+    }
+
+    @Test func aSoundWithoutAnyWordDoesNotHoldTheTurn() async {
+        await startListening()
+        transcriber.timeSinceVoice = .zero
+
+        clock.advance(by: .seconds(6))
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(gateway.requests.isEmpty)
     }
 
     @Test func aBlankPartialDoesNotStartTheSilenceTimer() async {

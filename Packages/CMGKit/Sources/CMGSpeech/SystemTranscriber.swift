@@ -41,11 +41,18 @@ public final class SystemTranscriber: Transcriber {
         let isOver: OSAllocatedUnfairLock<Bool>
     }
 
+    /// What the microphone hears besides the words. The audio thread writes it.
+    private struct Sound {
+        var activity = VoiceActivity()
+        var lastVoice: ContinuousClock.Instant?
+    }
+
     private let engine: AudioEngineController
     private var recognition: Recognition?
     private var lastID = 0
     /// The text of the question, also from the recognitions before the one that runs. The recogniser's queue writes it.
     private var transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
+    private var sound = OSAllocatedUnfairLock(initialState: Sound())
     /// Waits for a recogniser or a microphone that is not ready yet. `cancel()` stops it.
     private var waitForStart: Task<Void, Never>?
 
@@ -58,6 +65,7 @@ public final class SystemTranscriber: Transcriber {
         // One recognition at a time: a new one ends the old one.
         cancel()
         transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
+        sound = OSAllocatedUnfairLock(initialState: Sound())
         let (stream, continuation) = AsyncThrowingStream<TranscriptUpdate, any Error>.makeStream()
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else {
             continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
@@ -74,6 +82,10 @@ public final class SystemTranscriber: Transcriber {
             continuation.finish(throwing: error)
         }
         return stream
+    }
+
+    public var timeSinceVoice: Duration? {
+        sound.withLock { $0.lastVoice }.map { $0.duration(to: .now) }
     }
 
     /// How long a turn waits for a recogniser or a microphone: 8 checks, 250 ms apart, 2 s in all.
@@ -140,7 +152,7 @@ public final class SystemTranscriber: Transcriber {
             }
         )
         do {
-            try engine.startInputTap(Self.appendingBuffers(to: RequestBox(request: request)), onLost: { [weak self] in
+            try engine.startInputTap(Self.appendingBuffers(to: RequestBox(request: request), listeningWith: sound), onLost: { [weak self] in
                 self?.startAgainAfterLostTap(locale: locale)
             })
         } catch {
@@ -220,9 +232,24 @@ public final class SystemTranscriber: Transcriber {
     }
 
     /// Made outside the main actor on purpose. iOS calls the tap consumer on an audio thread.
-    private nonisolated static func appendingBuffers(to box: RequestBox) -> @Sendable (AVAudioPCMBuffer) -> Void {
+    private nonisolated static func appendingBuffers(
+        to box: RequestBox,
+        listeningWith sound: OSAllocatedUnfairLock<Sound>
+    ) -> @Sendable (AVAudioPCMBuffer) -> Void {
         { buffer in
             box.request.append(buffer)
+            // Nil when the samples are not 32-bit floats, which the engine uses. Then only words hold the question.
+            guard let channel = buffer.floatChannelData?[0] else {
+                return
+            }
+            let samples = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+            let sampleRate = buffer.format.sampleRate
+            // Unchecked, because a pointer is not Sendable. It does not leave this call.
+            sound.withLockUnchecked { sound in
+                if sound.activity.hear(samples, sampleRate: sampleRate) {
+                    sound.lastVoice = .now
+                }
+            }
         }
     }
 

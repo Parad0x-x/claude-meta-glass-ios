@@ -26,6 +26,8 @@ final class FakeTranscriber: Transcriber {
     private var continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation?
     /// True from `transcribe(locale:)` until `cancel()`.
     private(set) var isTranscribing = false
+    /// The test sets it. It does not grow with the clock of the test.
+    var timeSinceVoice: Duration?
 
     init(log: CallLog) {
         self.log = log
