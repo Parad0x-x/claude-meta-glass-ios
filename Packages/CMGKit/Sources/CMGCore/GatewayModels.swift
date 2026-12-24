@@ -14,11 +14,20 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     /// `AnswerAudio.requestFormat` asks the gateway to send the answer as sound too. Nil leaves the field out.
     public let audio: String?
 
-    public init(sessionID: String, text: String, locale: String, audio: String? = nil) {
+    /// Only a question without media may offer a camera (ADR 0053).
+    public let camera: Bool?
+    public let media: TurnMedia?
+
+    public init(
+        sessionID: String, text: String, locale: String, audio: String? = nil,
+        camera: Bool = false, media: TurnMedia? = nil
+    ) {
         self.sessionID = sessionID
         self.text = text
         self.locale = locale
         self.audio = audio
+        self.camera = camera && media == nil ? true : nil
+        self.media = media
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -26,6 +35,38 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case text
         case locale
         case audio
+        case camera
+        case media
+    }
+}
+
+/// The result of one look. JSONEncoder writes the recording as base64 and leaves out nil fields.
+public struct TurnMedia: Sendable, Equatable, Encodable {
+    public let kind: LookRequest.Kind
+    public let format: String?
+    public let durationMilliseconds: Int?
+    public let data: Data?
+    public let error: String?
+
+    public init(kind: LookRequest.Kind, result: Result<CameraRecording, CameraFailure>) {
+        self.kind = kind
+        switch result {
+        case let .success(recording):
+            format = "hevc"
+            durationMilliseconds = Int((recording.duration / .milliseconds(1)).rounded())
+            data = recording.hevc
+            error = nil
+        case let .failure(failure):
+            format = nil
+            durationMilliseconds = nil
+            data = nil
+            error = failure.rawValue
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, format, data, error
+        case durationMilliseconds = "duration_ms"
     }
 }
 
