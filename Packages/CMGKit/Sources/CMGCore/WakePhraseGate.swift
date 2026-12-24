@@ -4,19 +4,30 @@ import Observation
 /// long as the app runs, and sends what it hears to the coordinator. `.armed` means the glasses microphone, never the one of
 /// the phone (ADR 0044).
 ///
-/// During the answer the phrase interrupts it. The listener can hear the answer too, so the coordinator may ignore the phrase
-/// (ADR 0049).
+/// During the answer the coordinator listens itself, because any words of the user interrupt it (ADR 0052). When
+/// `interruptsByTalking` is false, only the phrase does. The listener can hear the answer too, so the coordinator may ignore the
+/// phrase (ADR 0049).
 @MainActor
-public func followWakePhrase(_ listener: any TriggerSource, voice: VoiceSession, coordinator: TurnCoordinator) {
+public func followWakePhrase(
+    _ listener: any TriggerSource,
+    voice: VoiceSession,
+    coordinator: TurnCoordinator,
+    interruptsByTalking: @escaping @MainActor () -> Bool
+) {
     // Any trigger can start a question; the listener gives the microphone tap back before the transcriber takes it.
     coordinator.willStartQuestion = {
         listener.stop()
     }
     func followState() {
-        if voice.armedState == .armed, coordinator.state == .idle || coordinator.state == .speaking {
+        let isArmed = voice.armedState == .armed
+        let needsPhrase = coordinator.state == .idle || (coordinator.state == .speaking && !interruptsByTalking())
+        // Both use the one microphone tap, so the one that stops goes first.
+        if isArmed, needsPhrase {
+            coordinator.listenOverAnswer(false)
             listener.start()
         } else {
             listener.stop()
+            coordinator.listenOverAnswer(isArmed && coordinator.state == .speaking)
         }
     }
     Task {

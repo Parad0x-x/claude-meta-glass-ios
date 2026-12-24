@@ -92,7 +92,7 @@ final class AppComposition {
         )
         observeAudioSession()
         followMediaButton()
-        followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator)
+        followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator, interruptsByTalking: { settings.interruptsByTalking })
     }
 
     /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,

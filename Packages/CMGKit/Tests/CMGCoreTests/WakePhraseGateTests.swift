@@ -81,7 +81,7 @@ struct WakePhraseGateTests {
             wantsAnswerAudio: { true },
             sessionID: "session-1"
         )
-        followWakePhrase(listener, voice: voice, coordinator: coordinator)
+        followWakePhrase(listener, voice: voice, coordinator: coordinator, interruptsByTalking: { false })
         // The transcriber takes the tap right after the start cue. A listener that stops later would take it away again.
         cues.onPlay = { [listener] cue in
             #expect(cue != .start || !listener.isListening)

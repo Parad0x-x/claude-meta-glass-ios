@@ -40,6 +40,11 @@ struct TalkSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if !coordinator.heardOverAnswer.isEmpty {
+                Text("Heard over the answer: \(coordinator.heardOverAnswer)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let error = coordinator.lastTranscriberError {
                 Text("Last speech error: \(error)")
                     .font(.caption)
@@ -148,6 +153,7 @@ private extension TriggerRecord {
         case .appIntent: "the App Intent (Action Button, Shortcut or Siri)"
         case .mediaButton: "a media button (tap on the glasses)"
         case .wakePhrase: "the phrase \"Hey Aternis\""
+        case .speech: "your voice over the answer"
         case .playCommand: "the command \"play\" of a headset"
         case .pauseCommand: "the command \"pause\" of a headset"
         }

@@ -96,6 +96,16 @@ public final class TurnCoordinator {
     /// The clock time when the listening of the current question started: the trigger for the
     /// first question of a turn. Every value in `timings` is measured from it.
     @ObservationIgnored private var turnStart: Duration = .zero
+    /// Listens to the user while the answer is spoken. Nil when nobody does (ADR 0052).
+    @ObservationIgnored private var overAnswer: (hearing: Hearing?, task: Task<Void, Never>)?
+    /// The words that stopped the answer. They are the start of the next question.
+    @ObservationIgnored private var interruption: Interruption?
+    /// What the microphone heard over the last answer, for the Home screen. It shows if the glasses hear the voice of the app.
+    public private(set) var heardOverAnswer = ""
+    /// The microphone can hear it as well as the answer.
+    @ObservationIgnored private var errorSentence = ""
+    /// The gateway said that the conversation is over.
+    @ObservationIgnored private var isConversationOver = false
     /// Why the audio session stopped the running turn, or nil. The turn's cleanup reads it.
     @ObservationIgnored private var sessionStop: SessionStop?
 
@@ -193,6 +203,8 @@ public final class TurnCoordinator {
             turnTask?.cancel()
         case .speaking:
             speaker.stopNow()
+            // The user wants to say more, also after a goodbye.
+            isConversationOver = false
             // Cancelling the task that reads the stream cancels the request. The turn task then
             // starts the next question. After a failure the answer task has ended already: the press
             // only stops the error sentence, and the turn ends.
@@ -233,10 +245,12 @@ public final class TurnCoordinator {
     /// Starts the listening of a question: the first one at the trigger, a follow-up after an answer
     /// or after barge-in. The text of the last question goes, and the times start again (ADR 0023).
     private func beginQuestion() {
+        listenOverAnswer(false)
         willStartQuestion?()
         state = .listening
         transcript = ""
         answer = ""
+        errorSentence = ""
         timings = TurnTimings()
         turnStart = clock.now()
     }
@@ -277,6 +291,10 @@ public final class TurnCoordinator {
             failure = await converse()
         }
 
+        // The microphone tap goes before the engine.
+        listenOverAnswer(false)
+        interruption?.hearing.stop()
+        interruption = nil
         await voice.endTurn(interrupted: sessionStop == .interrupted)
         return failure
     }
@@ -328,14 +346,19 @@ public final class TurnCoordinator {
         guard !Task.isCancelled else {
             return .endTurn(nil)
         }
-        // Every question starts with the start cue, also a follow-up question (ADR 0023).
-        try? await cues.play(.start)
-        guard !Task.isCancelled else {
-            return .endTurn(nil)
+        // The user speaks already, so nothing beeps, and the same recognition goes on (ADR 0052).
+        let interruption = interruption
+        self.interruption = nil
+        if interruption == nil {
+            // Every question starts with the start cue, also a follow-up question (ADR 0023).
+            try? await cues.play(.start)
+            guard !Task.isCancelled else {
+                return .endTurn(nil)
+            }
         }
         let locale = currentLocale()
         // An outcome that arrives after a cancel is dropped too.
-        guard let outcome = await listen(locale: locale, isFollowUp: isFollowUp), !Task.isCancelled else {
+        guard let outcome = await listen(locale: locale, isFollowUp: isFollowUp, after: interruption), !Task.isCancelled else {
             return .endTurn(nil)
         }
         switch outcome {
@@ -367,7 +390,11 @@ public final class TurnCoordinator {
                 return .endTurn(nil)
             }
             guard let failure else {
-                return .listenAgain
+                guard isConversationOver else {
+                    return .listenAgain
+                }
+                try? await cues.play(.end)
+                return .endTurn(nil)
             }
             if state == .speaking {
                 // The rest of the answer is dropped, so the error sentence plays at once.
@@ -391,6 +418,7 @@ public final class TurnCoordinator {
     private func receiveAnswer(to request: TurnRequest) async -> TurnFailure? {
         // The request starts now, not later when the task runs. Only the task holds the stream,
         // so the stream is released when the task ends.
+        isConversationOver = false
         let task = Task { [events = gateway.startTurn(request)] in
             // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
             await voice.beginAnswer()
@@ -446,7 +474,8 @@ public final class TurnCoordinator {
                     hasSound = true
                     state = .speaking
                     speaker.enqueue(audio)
-                case .done:
+                case let .done(summary):
+                    isConversationOver = summary.endsConversation
                     if !hasSound {
                         speakAnswer(unspoken + chunker.finish())
                     }
@@ -500,8 +529,80 @@ public final class TurnCoordinator {
         guard !Task.isCancelled else {
             return
         }
+        errorSentence = sentence
         speaker.enqueue(sentence)
         await speaker.waitUntilFinished()
+    }
+
+    // MARK: Listening over the answer
+
+    /// Starts or stops to listen for words of the user while the answer is spoken. They stop the voice, as a press does, and are
+    /// the start of the next question (ADR 0052). `followWakePhrase` calls it, because it knows when the glasses listen.
+    func listenOverAnswer(_ isOn: Bool) {
+        // After an interruption the question has the microphone.
+        guard isOn, interruption == nil else {
+            overAnswer?.task.cancel()
+            // At once, not when the task runs again: the next question takes the microphone in the same step.
+            overAnswer?.hearing?.stop()
+            overAnswer = nil
+            return
+        }
+        guard overAnswer == nil else {
+            return
+        }
+        heardOverAnswer = ""
+        overAnswer = (nil, Task { await waitForTheUser() })
+    }
+
+    private func waitForTheUser() async {
+        while !Task.isCancelled {
+            let hearing = Hearing(transcriber: transcriber, locale: currentLocale(), clock: clock)
+            overAnswer?.hearing = hearing
+            let firstWord = await firstWordOfTheUser(in: hearing)
+            // Whoever cancelled it has stopped the hearing.
+            guard !Task.isCancelled else {
+                return
+            }
+            if let firstWord {
+                overAnswer = nil
+                interruption = Interruption(hearing: hearing, text: heardOverAnswer, firstWord: firstWord)
+                trigger(from: .speech)
+                return
+            }
+            // The recogniser gave up, for example because it heard nothing for a long time.
+            hearing.stop()
+            overAnswer?.hearing = nil
+            try? await clock.sleep(for: .seconds(1))
+        }
+    }
+
+    /// Returns when the user speaks, or with nil when the transcriber ended.
+    private func firstWordOfTheUser(in hearing: Hearing) async -> Int? {
+        var finding: OverheardSpeech.Finding?
+        var since = Duration.zero
+        for await input in hearing.inputs {
+            switch input {
+            case let .transcript(.partial(text)), let .transcript(.final(text)):
+                heardOverAnswer = text
+                let new = OverheardSpeech.find(in: text, answer: "\(answer) \(errorSentence)")
+                if let new {
+                    // The words must stay, not be the same: more of them come all the time.
+                    since = finding == nil ? clock.now() : since
+                    hearing.timers.start(.interruption, after: max(.zero, since + new.settle - clock.now()))
+                } else {
+                    hearing.timers.stop(.interruption)
+                }
+                finding = new
+            case let .timerFired(timer, id):
+                if hearing.timers.isRunning(timer, id: id), let finding {
+                    hearing.timers.stop(timer)
+                    return finding.firstWord
+                }
+            case .transcriberFinished, .transcriberFailed:
+                return nil
+            }
+        }
+        return nil
     }
 
     // MARK: Audio session events
@@ -565,35 +666,21 @@ public final class TurnCoordinator {
         case failed(TurnFailure)
     }
 
-    /// Runs the transcriber and the three timers until the question is final (ADR 0020).
+    /// Runs the transcriber and the three timers until the question is final (ADR 0020). After an interruption the transcriber runs
+    /// already, and the words before the first one of the user are not part of the question (ADR 0052).
     ///
     /// The transcript updates and the fired timers arrive in one stream, and this loop reads them
     /// one at a time. So a timer and a text update never change the state at the same moment.
     /// When listening ends, for any reason, the transcriber is cancelled and every timer stops.
     /// Returns nil when the turn task is cancelled. Then the inputs that wait in the stream are not read.
-    private func listen(locale: String, isFollowUp: Bool) async -> ListeningOutcome? {
-        let (inputs, continuation) = AsyncStream.makeStream(of: ListeningInput.self)
-        var timers = ListeningTimers(clock: clock, inputs: continuation)
-        let updates = transcriber.transcribe(locale: locale)
-        let forwarder = Task {
-            do {
-                for try await update in updates {
-                    continuation.yield(.transcript(update))
-                }
-                continuation.yield(.transcriberFinished)
-            } catch {
-                continuation.yield(.transcriberFailed(String(describing: error)))
-            }
-        }
+    private func listen(locale: String, isFollowUp: Bool, after interruption: Interruption?) async -> ListeningOutcome? {
+        let hearing = interruption?.hearing ?? Hearing(transcriber: transcriber, locale: locale, clock: clock)
         defer {
-            forwarder.cancel()
-            timers.stopAll()
-            continuation.finish()
-            transcriber.cancel()
+            hearing.stop()
         }
 
         let limits = currentLimits()
-        timers.start(.noSpeech, after: limits.noSpeech)
+        hearing.timers.start(.noSpeech, after: limits.noSpeech)
         var heardWords = false
         /// When the last new words came.
         var lastWords = Duration.zero
@@ -603,61 +690,70 @@ public final class TurnCoordinator {
             let lastVoice = transcriber.timeSinceVoice.map { now - $0 }
             return limits.endOfQuestion(transcript, locale: locale, lastWords: lastWords, lastVoice: lastVoice) - now
         }
-        // The stream ends only when the task is cancelled, because `continuation.finish()` runs in `defer`.
-        for await input in inputs {
+        /// Takes the text of the question so far.
+        func hear(_ heard: String) {
+            let text = interruption.map { heard.split(whereSeparator: \.isWhitespace).dropFirst($0.firstWord).joined(separator: " ") } ?? heard
+            guard text != transcript else {
+                return
+            }
+            let words = SpokenText.words(in: text)
+            let hasNewWords = words != SpokenText.words(in: transcript)
+            transcript = text
+            // Text without words is not speech: it starts no timer, so the no-speech limit still holds. The same for "stop" over
+            // an answer: the user may ask in a moment.
+            guard !words.isEmpty, interruption == nil || !OverheardSpeech.asksNothing(text) else {
+                return
+            }
+            if !heardWords {
+                heardWords = true
+                hearing.timers.stop(.noSpeech)
+                hearing.timers.start(.longestSentence, after: limits.longestSentence)
+            }
+            // The recogniser adds punctuation while the user is silent. That is not speech, but it can end the sentence.
+            if hasNewWords {
+                lastWords = clock.now()
+            }
+            hearing.timers.start(.silence, after: silenceLeft())
+        }
+        if let interruption {
+            hear(interruption.text)
+        }
+        // The stream ends only when the task is cancelled, because `hearing.stop()` runs in `defer`.
+        for await input in hearing.inputs {
             // An input that was already on its way when the turn was cancelled is dropped.
             guard !Task.isCancelled else {
                 return nil
             }
             switch input {
             case let .transcript(.partial(text)):
-                guard text != transcript else {
-                    continue
-                }
-                let words = SpokenText.words(in: text)
-                let hasNewWords = words != SpokenText.words(in: transcript)
-                transcript = text
-                // Text without words is not speech: it starts no timer, so the no-speech limit still holds.
-                guard !words.isEmpty else {
-                    continue
-                }
-                if !heardWords {
-                    heardWords = true
-                    timers.stop(.noSpeech)
-                    timers.start(.longestSentence, after: limits.longestSentence)
-                }
-                // The recogniser adds punctuation while the user is silent. That is not speech, but it can end the sentence.
-                if hasNewWords {
-                    lastWords = clock.now()
-                }
-                timers.start(.silence, after: silenceLeft())
+                hear(text)
             case let .transcript(.final(text)):
-                transcript = text
-                return endOfSpeech()
+                hear(text)
+                return endOfSpeech(isInterruption: interruption != nil)
             case .transcriberFinished:
                 // The recogniser stopped without a final text. The text so far is the question.
-                return endOfSpeech()
+                return endOfSpeech(isInterruption: interruption != nil)
             case let .transcriberFailed(description):
                 lastTranscriberError = description
                 // After an answer the user often says nothing, and the recogniser may then fail instead of
                 // reporting no speech. That is the end of the conversation, not an error to speak.
                 if isFollowUp {
-                    return endOfSpeech()
+                    return endOfSpeech(isInterruption: interruption != nil)
                 }
                 return .failed(.transcriber(description))
             case let .timerFired(timer, id):
-                guard timers.isRunning(timer, id: id) else {
+                guard hearing.timers.isRunning(timer, id: id) else {
                     // The timer was restarted or stopped after it fired.
                     continue
                 }
                 // The user may have made a sound without words since the timer started.
                 let left = silenceLeft()
                 if timer == .silence, left > .zero {
-                    timers.start(.silence, after: left)
+                    hearing.timers.start(.silence, after: left)
                     continue
                 }
                 // Silence and the longest sentence make the text final. With no speech, it is empty.
-                return endOfSpeech()
+                return endOfSpeech(isInterruption: interruption != nil)
             }
         }
         return nil
@@ -665,14 +761,63 @@ public final class TurnCoordinator {
 
     /// Makes the transcript the question, and records the end of speech. After silence, this runs when the
     /// silence wait has ended, so the stamp comes that long after the last words (ADR 0030, ADR 0051).
-    private func endOfSpeech() -> ListeningOutcome {
-        let question = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func endOfSpeech(isInterruption: Bool) -> ListeningOutcome {
+        var question = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "Stop" over an answer has done its work, and "Hey Aternis" before a question is not part of it.
+        if isInterruption {
+            question = OverheardSpeech.asksNothing(question) ? "" : WakePhrase.textAfter(in: question) ?? question
+        }
         guard !question.isEmpty else {
             // The gateway rejects an empty text, so it is not sent.
             return .nothingHeard
         }
         timings?.endOfSpeech = clock.now() - turnStart
         return .question(question)
+    }
+}
+
+/// The words that stopped an answer (ADR 0052).
+private struct Interruption {
+    /// Goes on for the question, so no word is lost.
+    let hearing: Hearing
+    /// What the microphone has heard so far, with the voice of the app in it.
+    let text: String
+    /// The first word in the text that is from the user.
+    let firstWord: Int
+}
+
+/// The transcriber at work. Its texts and the fired timers arrive in one stream.
+@MainActor
+private final class Hearing {
+    let inputs: AsyncStream<ListeningInput>
+    var timers: ListeningTimers
+    private let continuation: AsyncStream<ListeningInput>.Continuation
+    private let transcriber: any Transcriber
+    private let forwarder: Task<Void, Never>
+
+    init(transcriber: any Transcriber, locale: String, clock: any TurnClock) {
+        let (inputs, continuation) = AsyncStream.makeStream(of: ListeningInput.self)
+        self.inputs = inputs
+        self.continuation = continuation
+        self.transcriber = transcriber
+        timers = ListeningTimers(clock: clock, inputs: continuation)
+        forwarder = Task { [updates = transcriber.transcribe(locale: locale)] in
+            do {
+                for try await update in updates {
+                    continuation.yield(.transcript(update))
+                }
+                continuation.yield(.transcriberFinished)
+            } catch {
+                continuation.yield(.transcriberFailed(String(describing: error)))
+            }
+        }
+    }
+
+    func stop() {
+        forwarder.cancel()
+        timers.stopAll()
+        continuation.finish()
+        transcriber.cancel()
     }
 }
 
@@ -694,6 +839,8 @@ private enum ListeningTimer: Sendable, Hashable {
     case longestSentence
     /// Runs from the start of listening until the first words.
     case noSpeech
+    /// Runs while words of the user stay in what is heard over the answer.
+    case interruption
 }
 
 /// The running timers of the listening phase. A timer sleeps on the clock, then sends

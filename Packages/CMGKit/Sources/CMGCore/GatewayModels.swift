@@ -60,6 +60,11 @@ public struct TurnSummary: Sendable, Equatable {
         self.firstTokenMilliseconds = firstTokenMilliseconds
         self.totalMilliseconds = totalMilliseconds
     }
+
+    /// The user said goodbye, or sent the app to sleep. Then the app listens to no more questions until the next trigger (ADR 0052).
+    var endsConversation: Bool {
+        stopReason == "end_conversation"
+    }
 }
 
 /// One event of the answer stream.

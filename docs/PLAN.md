@@ -308,7 +308,7 @@ Only one turn runs at a time. The states are `idle`, `listening`, `thinking`, `c
 | capturing | Photo ready | thinking | Send the photo as the tool result. |
 | capturing | Capture failed | thinking | Send an error text as the tool result. Claude then answers without the photo and says why. |
 | speaking | Last sentence spoken and stream finished | listening | Listen for a follow-up question, with the 6 s limit. |
-| speaking | Trigger | listening | Stop the voice at once and cancel the stream. This is "barge-in" (you interrupt the answer). |
+| speaking | Trigger | listening | Stop the voice at once and cancel the stream. This is "barge-in" (you interrupt the answer). In armed mode your own words do it too, and they start the question (ADR 0052). |
 | thinking or speaking | Error | idle | Speak one short error sentence. |
 | Any | Audio interruption or route change | idle | Cancel everything. A phone call always wins. |
 

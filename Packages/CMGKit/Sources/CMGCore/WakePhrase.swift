@@ -47,6 +47,18 @@ public enum WakePhrase {
         return false
     }
 
+    /// The words after the wake phrase when `text` starts with it, or else nil. They are empty when nothing follows.
+    static func textAfter(in text: String) -> String? {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let first = words.first.map { $0.lowercased().filter(\.isLetter) } ?? ""
+        // "Hey a turn is" has four words. "What is Aternis" does not start with the phrase.
+        guard let end = (1 ... 4).first(where: { $0 <= words.count && isHeard(in: words[..<$0].joined(separator: " ")) }),
+              end == 1 || leads.contains(first) || misheard.contains(first) else {
+            return nil
+        }
+        return words[end...].joined(separator: " ")
+    }
+
     /// A word that starts like the name, is about as long, and sounds like it.
     /// A name split in words must be spelled closer: "a train is" has the same consonants.
     static func isClose(_ word: String, isOneWord: Bool) -> Bool {

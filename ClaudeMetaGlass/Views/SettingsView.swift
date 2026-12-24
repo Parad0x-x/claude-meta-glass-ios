@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var language: String
     /// In milliseconds.
     @State private var silenceWait: Int
+    @State private var interruptsByTalking: Bool
     @State private var isArmedModeOn: Bool
     @State private var isPCVoiceOn: Bool
     /// The ID of the chosen glasses, or nil for "Automatic".
@@ -39,6 +40,7 @@ struct SettingsView: View {
         self.tokens = tokens
         self.voice = voice
         _silenceWait = State(initialValue: settings.silenceWait)
+        _interruptsByTalking = State(initialValue: settings.interruptsByTalking)
         _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
         _isPCVoiceOn = State(initialValue: settings.isPCVoiceOn)
         _glassesID = State(initialValue: settings.glasses?.id)
@@ -86,6 +88,9 @@ struct SettingsView: View {
         }
         .onChange(of: silenceWait) { _, newWait in
             settings.silenceWait = newWait
+        }
+        .onChange(of: interruptsByTalking) { _, isOn in
+            settings.interruptsByTalking = isOn
         }
         .onChange(of: isPCVoiceOn) { _, isOn in
             settings.isPCVoiceOn = isOn
@@ -163,12 +168,16 @@ struct SettingsView: View {
             Stepper(value: $silenceWait, in: SettingsStore.silenceWaitRange, step: 200) {
                 LabeledContent("Wait after you stop talking", value: String(format: "%.1f s", Double(silenceWait) / 1_000))
             }
+            Toggle("Talking stops the answer", isOn: $interruptsByTalking)
         } header: {
             Text("Listening")
         } footer: {
             Text("""
             How long the app waits before it sends your question. It waits 1.8 seconds longer when your sentence sounds \
             unfinished. Choose more when it cuts you off, and less when you wait too long for the answer.
+
+            With "Talking stops the answer", what you say over an answer is your next question. Turn it off when the answer stops \
+            by itself. Then only "Hey Aternis" stops it.
             """)
         }
     }

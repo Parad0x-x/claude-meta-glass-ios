@@ -24,6 +24,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let armedMode = "cmg.armedMode"
         static let pcVoice = "cmg.pcVoice"
         static let silenceWait = "cmg.silenceWait"
+        static let interruptsByTalking = "cmg.interruptsByTalking"
         static let glassesID = "cmg.glassesID"
         static let glassesName = "cmg.glassesName"
     }
@@ -86,6 +87,12 @@ public final class SettingsStore: @unchecked Sendable {
             return min(max(saved, Self.silenceWaitRange.lowerBound), Self.silenceWaitRange.upperBound)
         }
         set { defaults.set(newValue, forKey: Key.silenceWait) }
+    }
+
+    /// True when any words of the user stop the answer. When it is false, only "Hey Aternis" does (ADR 0052).
+    public var interruptsByTalking: Bool {
+        get { defaults.object(forKey: Key.interruptsByTalking) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.interruptsByTalking) }
     }
 
     /// The values that the user can choose for `silenceWait`.
