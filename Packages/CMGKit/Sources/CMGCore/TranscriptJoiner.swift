@@ -72,7 +72,12 @@ public struct TranscriptJoiner: Sendable {
     private static func goesOn(_ old: [String], _ new: [String]) -> Bool {
         // The second test is for a last word that grew, and for a language without spaces. "Now" after "No" is a new part.
         (new.count >= old.count && old.filter(new.contains).count * 2 > old.count)
-            || ((old.count > 1 || hasNoSpaces(old)) && new.joined().hasPrefix(old.joined()))
+            || ((old.count > 1 || hasNoSpaces(old) || old[0].contains(where: \.isNumber)) && letters(new).hasPrefix(letters(old)))
+    }
+
+    /// Without the signs, because the recogniser moves them: "98454" and "984-546".
+    private static func letters(_ words: [String]) -> String {
+        words.joined().filter { $0.isLetter || $0.isNumber }
     }
 
     /// True for a sentence in a language that writes no spaces: it looks like one long word.

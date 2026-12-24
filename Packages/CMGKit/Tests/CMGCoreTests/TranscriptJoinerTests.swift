@@ -84,6 +84,7 @@ struct TranscriptJoinerTests {
             == "What is the weather in Austin And the time in Tokyo.")
         #expect(join(Result(1, "Open the deck"), Result(3, "Close the report.", endsPart: true)) == "Open the deck Close the report.")
         #expect(join(Result(1, "Remind me at"), Result(3, "5:30.", endsPart: true)) == "Remind me at 5:30.")
+        #expect(join(Result(1, "555"), Result(2.6, "1234.", endsPart: true)) == "555 1234.")
     }
 
     // MARK: The recogniser only corrects itself
@@ -115,6 +116,9 @@ struct TranscriptJoinerTests {
             == "My number is 555-1234")
         #expect(join(Result(1, "Pay 100"), Result(1.5, "Pay 120"), Result(2, "Pay 125"), Result(2.5, "Pay $125.50")) == "Pay $125.50")
         #expect(join(Result(1, "Email Nick"), Result(1.6, "Email Nikki"), Result(2.1, "Email Nikhil")) == "Email Nikhil")
+        // A number alone, with a pause between its groups.
+        #expect(join(Result(1, "5"), Result(1.3, "55"), Result(1.6, "555"), Result(2.9, "5551"), Result(3.3, "555-1234")) == "555-1234")
+        #expect(join(Result(1, "98454"), Result(2.4, "984-546")) == "984-546")
     }
 
     @Test func aRecogniserThatKeepsTheWholeTextIsNotDoubled() {
