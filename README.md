@@ -291,7 +291,8 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 The numbers are times after your last word. Look at "You said" after each step ([ADR 0051](docs/adr/0051-wait-for-the-rest-of-the-question.md)).
 
 37. Press "Talk" and ask "What is two plus two?"
-    - Expected: the confirm sound comes after about 2 seconds. "You said" shows the question once. Do the same with "Remind me at five thirty."
+    - Expected: the confirm sound comes after about 2 seconds. "You said" shows the question once. Do the same with "Remind me at five thirty", with a
+      bare "Twenty five thousand", and with a phone number that you say slowly.
 38. Say "Tell me about", stop for 3 seconds, then say "the moon."
     - Expected: one question. "You said" shows all words, each only once.
 39. Say "I like long walks in the city and", stop for 3 seconds, then say "I like short books in the evening."

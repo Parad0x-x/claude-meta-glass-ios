@@ -10,8 +10,10 @@ public struct TranscriptJoiner: Sendable {
     private var part = ""
     /// The recogniser marked the running part as over.
     private var isPartOver = false
-    /// When the running part last got one more word. A late correction is no speech, so it does not count.
-    private var lastNewWords = ContinuousClock.now
+    /// When the words of the running part last changed.
+    private var lastChange = ContinuousClock.now
+    /// When the running part last got one more word.
+    private var lastNewWord = ContinuousClock.now
 
     /// The recogniser starts again after a pause of 1 to 2 seconds, as developers report.
     private static let pause = Duration.seconds(1)
@@ -34,16 +36,20 @@ public struct TranscriptJoiner: Sendable {
             isPartOver = isPartOver || endsPart
             return text
         }
-        let hasPaused = time - lastNewWords >= Self.pause
-        // The mark comes with the words of the running part, which may be written in another way then: "two plus two" as "2 + 2".
-        let mayStartAgain = isPartOver || (hasPaused && (!endsPart || Set(old).isDisjoint(with: new)))
-        if !old.isEmpty, mayStartAgain ? !Self.goesOn(old, new) : new.count * 2 < old.count {
+        // Fewer words are a new part or a late correction, and the correction must not hide the pause before a new part. With as many
+        // words the last one may still grow: "555", "555-1234".
+        let lastSpeech = new.count < old.count ? lastNewWord : lastChange
+        let mayStartAgain = isPartOver || time - lastSpeech >= Self.pause
+        // The mark can come with the same words in another writing: "two plus two" as "2 + 2".
+        let isRewritten = endsPart && !isPartOver && SpokenText.differOnlyInNumbers(old, new)
+        if !old.isEmpty, !isRewritten, mayStartAgain ? !Self.goesOn(old, new) : new.count * 2 < old.count {
             keepPart()
         }
-        if new.count > SpokenText.words(in: part).count || Self.hasNoSpaces(new) {
-            lastNewWords = time
+        if new.count > SpokenText.words(in: part).count {
+            lastNewWord = time
         }
         if new != old {
+            lastChange = time
             isPartOver = false
         }
         part = result

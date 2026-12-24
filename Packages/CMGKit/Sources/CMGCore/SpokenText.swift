@@ -12,6 +12,26 @@ enum SpokenText {
             .filter { !$0.isEmpty }
     }
 
+    /// The words that the recogniser may write as a number: "one hundred and five dollars" as "$105". "and" is here because it stands
+    /// inside numbers.
+    private static let numberWords = Set("""
+        zero oh one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen \
+        twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion and a point half quarter \
+        first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth \
+        seventeenth eighteenth nineteenth twentieth thirtieth plus minus times divided by over equals percent dollar dollars cent cents \
+        euro euros pound pounds degrees o'clock
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+
+    /// True when the new words are the old ones with the numbers in digits: "remind me at five thirty" and "remind me at 5:30".
+    static func differOnlyInNumbers(_ old: [String], _ new: [String]) -> Bool {
+        /// The words that stay the same. A sign such as "+" has no letter.
+        func withoutNumbers(_ words: [String]) -> [String] {
+            words.flatMap { $0.split(separator: "-").map(String.init) }
+                .filter { word in !numberWords.contains(word) && !word.contains(where: \.isNumber) && word.contains(where: \.isLetter) }
+        }
+        return new.contains { $0.contains(where: \.isNumber) } && old.contains { !new.contains($0) } && withoutNumbers(old) == withoutNumbers(new)
+    }
+
     // Each list has the words that stand at the end of an unfinished sentence far more often than at the end of a whole one.
     // A word that is wrong here only costs a longer wait. Add a word when the app cuts it off.
 

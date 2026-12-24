@@ -80,6 +80,10 @@ struct TranscriptJoinerTests {
 
     @Test func otherWordsThatComeWithTheMarkAreANewPart() {
         #expect(join(Result(1, "Yes"), Result(3, "Open the deck.", endsPart: true)) == "Yes Open the deck.")
+        #expect(join(Result(1, "What is the weather in Austin"), Result(3.4, "And the time in Tokyo.", endsPart: true))
+            == "What is the weather in Austin And the time in Tokyo.")
+        #expect(join(Result(1, "Open the deck"), Result(3, "Close the report.", endsPart: true)) == "Open the deck Close the report.")
+        #expect(join(Result(1, "Remind me at"), Result(3, "5:30.", endsPart: true)) == "Remind me at 5:30.")
     }
 
     // MARK: The recogniser only corrects itself
@@ -87,6 +91,13 @@ struct TranscriptJoinerTests {
     @Test func wordsWrittenInAnotherWayWithTheMarkAreNotDoubled() {
         #expect(join(Result(1, "What is two plus two"), Result(3, "What is 2 + 2?", endsPart: true)) == "What is 2 + 2?")
         #expect(join(Result(1, "Remind me at five thirty"), Result(3, "Remind me at 5:30.", endsPart: true)) == "Remind me at 5:30.")
+        for (words, digits) in [
+            ("Two plus two", "2 + 2."), ("Five thirty", "5:30."), ("Twenty-five", "25."), ("Set it to one hundred and twenty five thousand", "Set it to 125,000."),
+            ("What is one hundred twenty five times three hundred and forty two", "What is 125 × 342?"), ("It costs five dollars", "It costs $5."),
+            ("The party is on December twenty fifth", "The party is on December 25th."),
+        ] {
+            #expect(join(Result(1, words), Result(3, digits, endsPart: true)) == digits)
+        }
         // And the next part is still a new one.
         #expect(join(Result(1, "Remind me at five thirty"), Result(3, "Remind me at 5:30.", endsPart: true), Result(3.5, "to"), Result(3.8, "to call"))
             == "Remind me at 5:30. to call")
@@ -96,6 +107,14 @@ struct TranscriptJoinerTests {
         #expect(join(Result(1, "I won"), Result(1.2, "I want"), Result(1.5, "I wanted to")) == "I wanted to")
         #expect(join(Result(1, "Some one"), Result(1.2, "Someone")) == "Someone")
         #expect(join(Result(1, "Iowa"), Result(1.3, "I want a")) == "I want a")
+    }
+
+    @Test func aLastWordThatGrowsForMoreThanASecondIsNotDoubled() {
+        #expect(join(Result(1, "20"), Result(1.4, "25"), Result(2, "25,000")) == "25,000")
+        #expect(join(Result(1, "My number is"), Result(3, "5"), Result(3.3, "55"), Result(3.6, "555"), Result(4, "5551"), Result(4.6, "555-1234"))
+            == "My number is 555-1234")
+        #expect(join(Result(1, "Pay 100"), Result(1.5, "Pay 120"), Result(2, "Pay 125"), Result(2.5, "Pay $125.50")) == "Pay $125.50")
+        #expect(join(Result(1, "Email Nick"), Result(1.6, "Email Nikki"), Result(2.1, "Email Nikhil")) == "Email Nikhil")
     }
 
     @Test func aRecogniserThatKeepsTheWholeTextIsNotDoubled() {
