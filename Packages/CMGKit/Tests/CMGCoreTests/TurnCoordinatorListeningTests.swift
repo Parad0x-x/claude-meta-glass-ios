@@ -85,57 +85,128 @@ struct TurnCoordinatorListeningTests {
         #expect(coordinator.timings == TurnTimings())
     }
 
-    @Test func theLimitsOfThePlan() {
-        #expect(ListeningLimits.plan.silence == .milliseconds(1_200))
-        #expect(ListeningLimits.plan.longestSentence == .seconds(30))
-        #expect(ListeningLimits.plan.noSpeech == .seconds(6))
+    @Test func theLimits() {
+        let limits = ListeningLimits()
+        #expect(limits.silence == .milliseconds(2_200))
+        #expect(limits.unfinishedExtra == .milliseconds(1_800))
+        #expect(limits.longestSentence == .seconds(120))
+        #expect(limits.noSpeech == .seconds(6))
     }
 
     // MARK: listening + final text
 
     @Test func silenceAfterTheWordsSendsTheQuestion() async {
         await startListening()
-        await hear("What is")
+        await hear("Status update")
 
-        clock.advance(by: .milliseconds(1_199))
+        clock.advance(by: .milliseconds(2_199))
         // No timer has fired.
         #expect(clock.sleeperCount == 2)
 
         clock.advance(by: .milliseconds(1))
         await waitUntil { coordinator.state == .thinking }
-        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(confirm)", "startTurn(What is)"])
-        #expect(gateway.requests == [TurnRequest(sessionID: "session-1", text: "What is", locale: "en-US")])
+        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(confirm)", "startTurn(Status update)"])
+        #expect(gateway.requests == [TurnRequest(sessionID: "session-1", text: "Status update", locale: "en-US")])
         // Every timer has stopped.
         #expect(clock.sleeperCount == 0)
     }
 
     @Test func aChangedPartialRestartsTheSilenceTimer() async {
         await startListening()
-        await hear("What")
-        clock.advance(by: .seconds(1))
-        await hear("What is")
+        await hear("Status")
+        clock.advance(by: .seconds(2))
+        await hear("Status update")
 
-        clock.advance(by: .seconds(1))
-        // 2 s after "What", but only 1 s after "What is".
+        clock.advance(by: .seconds(2))
+        // 4 s after "Status", but only 2 s after "Status update".
         #expect(clock.sleeperCount == 2)
         #expect(coordinator.state == .listening)
 
         clock.advance(by: .milliseconds(200))
         await waitUntil { coordinator.state == .thinking }
-        #expect(gateway.requests.map(\.text) == ["What is"])
+        #expect(gateway.requests.map(\.text) == ["Status update"])
+    }
+
+    @Test func anUnfinishedSentenceWaitsLonger() async {
+        await startListening()
+        await hear("Yeah, the bill I'm talking about is")
+
+        clock.advance(by: .milliseconds(3_999))
+        #expect(clock.sleeperCount == 2)
+        #expect(coordinator.state == .listening)
+
+        clock.advance(by: .milliseconds(1))
+        await waitUntil { coordinator.state == .thinking }
+        #expect(gateway.requests.map(\.text) == ["Yeah, the bill I'm talking about is"])
+    }
+
+    @Test func punctuationDoesNotRestartTheSilenceTimer() async {
+        await startListening()
+        await hear("Status update")
+        clock.advance(by: .seconds(2))
+        // Apple adds the full stop while the user is silent.
+        await hear("Status update.")
+
+        clock.advance(by: .milliseconds(200))
+
+        await waitUntil { coordinator.state == .thinking }
+        #expect(gateway.requests.map(\.text) == ["Status update."])
+    }
+
+    @Test func aCorrectionThatEndsTheSentenceEndsTheLongWait() async {
+        await startListening()
+        await hear("Add milk,")
+        clock.advance(by: .seconds(3))
+
+        transcriber.send(.partial("Add milk."))
+
+        await waitUntil { coordinator.state == .thinking }
+        #expect(gateway.requests.map(\.text) == ["Add milk."])
+    }
+
+    @Test func theUserChoosesTheSilenceWait() async {
+        @MainActor final class Choice {
+            var silence = Duration.seconds(1)
+        }
+        let choice = Choice()
+        let coordinator = TurnCoordinator(
+            voice: makeVoiceSession(log: log, session: session, clock: clock),
+            cues: cues,
+            microphone: microphone,
+            speech: speech,
+            transcriber: transcriber,
+            speaker: speaker,
+            gateway: gateway,
+            clock: clock,
+            locale: { "en-US" },
+            limits: { ListeningLimits(silence: choice.silence) }
+        )
+        // The user changes it in Settings while the app runs.
+        choice.silence = .seconds(3)
+        coordinator.trigger()
+        await waitUntil { transcriber.isTranscribing && clock.sleeperCount == 1 }
+        // Unfinished: 1.8 s longer than the chosen wait.
+        transcriber.send(.partial("I want"))
+        await waitUntil { coordinator.transcript == "I want" && clock.sleeperCount == 2 }
+
+        clock.advance(by: .milliseconds(4_799))
+        #expect(clock.sleeperCount == 2)
+        clock.advance(by: .milliseconds(1))
+
+        await waitUntil { coordinator.state == .thinking }
     }
 
     @Test func anUnchangedPartialDoesNotRestartTheSilenceTimer() async {
         await startListening()
-        await hear("What is")
-        clock.advance(by: .seconds(1))
-        transcriber.send(.partial("What is"))
+        await hear("Status update")
+        clock.advance(by: .seconds(2))
+        transcriber.send(.partial("Status update"))
         await settle()
 
         clock.advance(by: .milliseconds(200))
 
         await waitUntil { coordinator.state == .thinking }
-        #expect(gateway.requests.map(\.text) == ["What is"])
+        #expect(gateway.requests.map(\.text) == ["Status update"])
     }
 
     @Test func aFinalTextEndsListeningAtOnce() async {
@@ -151,13 +222,13 @@ struct TurnCoordinatorListeningTests {
         #expect(clock.sleeperCount == 0)
     }
 
-    @Test func thirtySecondsOfWordsEndListening() async {
+    @Test func twoMinutesOfWordsEndListening() async {
         await startListening()
-        // The 30 s count from the first words, not from the start of listening.
+        // The 120 s count from the first words, not from the start of listening.
         clock.advance(by: .seconds(5))
 
         var text = ""
-        for second in 1...30 {
+        for second in 1...120 {
             text = (1...second).map { "word\($0)" }.joined(separator: " ")
             await hear(text)
             clock.advance(by: .seconds(1))
@@ -190,13 +261,13 @@ struct TurnCoordinatorListeningTests {
         await startListening()
         #expect(coordinator.timings == TurnTimings())
         clock.advance(by: .seconds(2))
-        await hear("What is")
+        await hear("Status update")
 
-        clock.advance(by: .milliseconds(1_200))
+        clock.advance(by: .milliseconds(2_200))
 
         await waitUntil { coordinator.state == .thinking }
-        // The clock started at 100 s. A time not measured from the trigger would be 103.2 s.
-        #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(3_200)))
+        // The clock started at 100 s. A time not measured from the trigger would be 104.2 s.
+        #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(4_200)))
     }
 
     @Test func everyQuestionUsesTheSessionIDOfTheCoordinator() async {
@@ -261,11 +332,11 @@ struct TurnCoordinatorListeningTests {
         // Only the no-speech timer waits.
         #expect(clock.sleeperCount == 1)
 
-        clock.advance(by: .milliseconds(1_200))
+        clock.advance(by: .milliseconds(2_200))
         await settle()
         #expect(coordinator.state == .listening)
 
-        clock.advance(by: .milliseconds(4_800))
+        clock.advance(by: .milliseconds(3_800))
 
         await waitUntil { coordinator.state == .idle }
         #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])

@@ -110,8 +110,8 @@ struct TalkSection: View {
             timeRow("Speech", timings?.endOfSpeech)
             timeRow("End of speech → first text", timings?.speechToFirstText)
             timeRow("First text → first sound", timings?.firstTextToFirstSound)
-            // The end of speech is stamped after the 1.2 s silence wait, so the row leaves that wait out.
-            // The plan's 3 s total counts it, so the row's target is 3 s minus 1.2 s (ADR 0030).
+            // The end of speech is stamped after the silence wait, so the row leaves that wait out. Its target is the sum of
+            // the two targets of the plan for the rows above: 1.0 s and 0.8 s (ADR 0030, ADR 0051).
             timeRow("End of speech → first sound", timings?.speechToFirstSound, note: "target under 1.8 s")
         }
     }

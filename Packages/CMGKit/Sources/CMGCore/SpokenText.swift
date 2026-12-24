@@ -11,4 +11,60 @@ enum SpokenText {
             .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }
     }
+
+    // Each list has the words that stand at the end of an unfinished sentence far more often than at the end of a whole one.
+    // A word that is wrong here only costs a longer wait. Add a word when the app cuts it off.
+
+    private static let openWords: Set<String> = [
+        // Articles and owners.
+        "a", "an", "the", "my", "your", "our", "their", "its", "every",
+        // Prepositions and conjunctions. "on", "off", "in", "out", "up" and "that" are not here: they often end a request.
+        "to", "into", "onto", "between", "during", "without", "until", "via", "per", "against", "among", "by", "as", "than",
+        "and", "or", "but", "because", "although", "unless", "whether", "if", "so",
+        // Fillers.
+        "um", "umm", "uh", "uhh", "uhm", "er", "erm", "hm", "hmm", "basically",
+    ]
+    private static let openPhrases: Set<String> = [
+        "i want", "i wanted", "i need", "i needed", "i mean", "i think", "i guess", "i just", "we want", "we need", "you know",
+        "let me", "and then",
+    ]
+    private static let wholePhrases: Set<String> = ["think so", "hope so", "guess so", "or so", "why so", "do so", "said so"]
+    /// "I'm", "it's", "we've": more must come. "don't" and "o'clock" are not here.
+    private static let openEndings = ["'m", "'re", "'s", "'ve", "'ll", "'d"]
+    /// After a pronoun they can be a whole answer: "yes it is".
+    private static let verbs: Set<String> = [
+        "is", "are", "am", "was", "were", "be", "been", "being", "has", "have", "had", "does", "did",
+        "can", "could", "will", "would", "shall", "should", "might", "must",
+    ]
+    private static let pronouns: Set<String> = ["i", "you", "he", "she", "it", "we", "they", "there"]
+    /// They can end a question: "what are you waiting for".
+    private static let prepositions: Set<String> = ["about", "at", "for", "from", "like", "of", "with"]
+    private static let questionWords: Set<String> = ["what", "who", "where", "which", "how", "why", "when"]
+
+    /// True when the user probably wants to say more: the text stops in the middle of a sentence. It looks at the last words only.
+    /// Only for English. Every other language counts as finished.
+    static func soundsUnfinished(_ text: String, locale: String) -> Bool {
+        guard locale.lowercased().hasPrefix("en") else {
+            return false
+        }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if [",", ":", ";", "-", "\u{2013}", "\u{2014}", "\u{2026}", "..."].contains(where: text.hasSuffix) {
+            return true
+        }
+        let sentence = words(in: String(text.split(whereSeparator: ".?!".contains).last ?? ""))
+        guard let last = sentence.last else {
+            return false
+        }
+        let previous = sentence.dropLast().last ?? ""
+        let phrase = "\(previous) \(last)"
+        if verbs.contains(last) {
+            return !pronouns.contains(previous)
+        }
+        if openWords.contains(last) || openEndings.contains(where: last.hasSuffix) {
+            return !wholePhrases.contains(phrase)
+        }
+        // The second word counts too: "Hey, what's the weather like".
+        let isQuestion = sentence.count > 2 && sentence.prefix(2).contains { questionWords.contains(String($0.prefix(while: \.isLetter))) }
+        return !isQuestion && (prepositions.contains(last) || openPhrases.contains(phrase))
+    }
 }

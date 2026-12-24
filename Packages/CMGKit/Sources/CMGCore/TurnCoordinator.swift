@@ -1,23 +1,25 @@
 import Foundation
 import Observation
 
-/// The time limits of the listening phase. See "Speech to text" in docs/PLAN.md.
+/// The time limits of the listening phase (ADR 0051).
 public struct ListeningLimits: Sendable {
-    /// When the text has not changed for this long, it counts as the final text.
+    /// When no new words came for this long, the text is the question. The user chooses it in Settings.
     public var silence: Duration
+    /// Added to `silence` when the text stops in the middle of a sentence.
+    public var unfinishedExtra = Duration.milliseconds(1_800)
     /// The longest question, counted from the first words. Then the text counts as final.
-    public var longestSentence: Duration
+    public var longestSentence = Duration.seconds(120)
     /// When the user says nothing for this long after listening starts, the turn ends.
-    public var noSpeech: Duration
+    public var noSpeech = Duration.seconds(6)
 
-    public init(silence: Duration, longestSentence: Duration, noSpeech: Duration) {
+    public init(silence: Duration = .milliseconds(2_200)) {
         self.silence = silence
-        self.longestSentence = longestSentence
-        self.noSpeech = noSpeech
     }
 
-    /// The values of the plan: 1.2 s of silence, 30 s for the longest sentence, 6 s with no speech.
-    public static let plan = ListeningLimits(silence: .milliseconds(1200), longestSentence: .seconds(30), noSpeech: .seconds(6))
+    /// How long after the last new words the text is the question.
+    func wait(after text: String, locale: String) -> Duration {
+        SpokenText.soundsUnfinished(text, locale: locale) ? silence + unfinishedExtra : silence
+    }
 }
 
 /// The state machine of a conversation turn. See "Turn state machine" in docs/PLAN.md.
@@ -83,7 +85,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let currentLocale: @MainActor () -> String
     @ObservationIgnored private let wantsAnswerAudio: @MainActor () -> Bool
     @ObservationIgnored private let sessionID: String
-    @ObservationIgnored private let limits: ListeningLimits
+    @ObservationIgnored private let currentLimits: @MainActor () -> ListeningLimits
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     /// The task that reads and speaks the answer. Barge-in cancels it, and the turn goes on.
     /// Nil when no answer is read.
@@ -103,7 +105,7 @@ public final class TurnCoordinator {
     ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
     ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
-    ///   - limits: The time limits of the listening phase.
+    ///   - limits: Returns the time limits of the listening phase. The coordinator reads them once per question.
     public init(
         voice: VoiceSession,
         cues: any CuePlaying,
@@ -116,7 +118,7 @@ public final class TurnCoordinator {
         locale: @escaping @MainActor () -> String,
         wantsAnswerAudio: @escaping @MainActor () -> Bool = { false },
         sessionID: String = UUID().uuidString,
-        limits: ListeningLimits = .plan
+        limits: @escaping @MainActor () -> ListeningLimits = { ListeningLimits() }
     ) {
         self.voice = voice
         self.cues = cues
@@ -129,7 +131,7 @@ public final class TurnCoordinator {
         currentLocale = locale
         self.wantsAnswerAudio = wantsAnswerAudio
         self.sessionID = sessionID
-        self.limits = limits
+        currentLimits = limits
         speaker.onSentenceStarted = { [weak self] in
             self?.sentenceStarted()
         }
@@ -587,8 +589,11 @@ public final class TurnCoordinator {
             transcriber.cancel()
         }
 
+        let limits = currentLimits()
         timers.start(.noSpeech, after: limits.noSpeech)
         var heardWords = false
+        /// When the last new words came.
+        var lastWords = Duration.zero
         // The stream ends only when the task is cancelled, because `continuation.finish()` runs in `defer`.
         for await input in inputs {
             // An input that was already on its way when the turn was cancelled is dropped.
@@ -600,9 +605,11 @@ public final class TurnCoordinator {
                 guard text != transcript else {
                     continue
                 }
+                let words = SpokenText.words(in: text)
+                let hasNewWords = words != SpokenText.words(in: transcript)
                 transcript = text
-                // Blank text is not speech: it starts no timer, so the no-speech limit still holds.
-                guard !Self.isBlank(text) else {
+                // Text without words is not speech: it starts no timer, so the no-speech limit still holds.
+                guard !words.isEmpty else {
                     continue
                 }
                 if !heardWords {
@@ -610,7 +617,11 @@ public final class TurnCoordinator {
                     timers.stop(.noSpeech)
                     timers.start(.longestSentence, after: limits.longestSentence)
                 }
-                timers.start(.silence, after: limits.silence)
+                // The recogniser adds punctuation while the user is silent. That is not speech, but it can end the sentence.
+                if hasNewWords {
+                    lastWords = clock.now()
+                }
+                timers.start(.silence, after: lastWords + limits.wait(after: text, locale: locale) - clock.now())
             case let .transcript(.final(text)):
                 transcript = text
                 return endOfSpeech()
@@ -638,7 +649,7 @@ public final class TurnCoordinator {
     }
 
     /// Makes the transcript the question, and records the end of speech. After silence, this runs when the
-    /// 1.2 s silence wait has ended, so the stamp comes about 1.2 s after the last words (ADR 0030).
+    /// silence wait has ended, so the stamp comes that long after the last words (ADR 0030, ADR 0051).
     private func endOfSpeech() -> ListeningOutcome {
         let question = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else {
@@ -647,10 +658,6 @@ public final class TurnCoordinator {
         }
         timings?.endOfSpeech = clock.now() - turnStart
         return .question(question)
-    }
-
-    private static func isBlank(_ text: String) -> Bool {
-        text.allSatisfy(\.isWhitespace)
     }
 }
 
@@ -666,7 +673,7 @@ private enum ListeningInput: Sendable {
 }
 
 private enum ListeningTimer: Sendable, Hashable {
-    /// Restarts with every change of the text.
+    /// Restarts with every new word.
     case silence
     /// Starts at the first words.
     case longestSentence

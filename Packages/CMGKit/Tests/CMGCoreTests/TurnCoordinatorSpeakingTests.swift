@@ -390,7 +390,7 @@ struct TurnCoordinatorSpeakingTests {
         clock.advance(by: .seconds(2))
         transcriber.send(.partial("Hello"))
         await waitUntil { coordinator.transcript == "Hello" && clock.sleeperCount == 2 }
-        clock.advance(by: .milliseconds(1_200))
+        clock.advance(by: .milliseconds(2_200))
         await waitUntil { coordinator.state == .thinking }
 
         clock.advance(by: .seconds(1))
@@ -402,9 +402,9 @@ struct TurnCoordinatorSpeakingTests {
 
         // The clock started at 100 s. A time not measured from the trigger would be 100 s too large.
         #expect(coordinator.timings == TurnTimings(
-            endOfSpeech: .milliseconds(3_200),
-            firstText: .milliseconds(4_200),
-            firstSound: .milliseconds(4_700)
+            endOfSpeech: .milliseconds(4_200),
+            firstText: .milliseconds(5_200),
+            firstSound: .milliseconds(5_700)
         ))
     }
 
@@ -438,11 +438,11 @@ struct TurnCoordinatorSpeakingTests {
         clock.advance(by: .seconds(1))
         transcriber.send(.partial("And tomorrow"))
         await waitUntil { coordinator.transcript == "And tomorrow" && clock.sleeperCount == 2 }
-        clock.advance(by: .milliseconds(1_200))
+        clock.advance(by: .milliseconds(2_200))
 
         await waitUntil { coordinator.state == .thinking }
-        // Measured from the start of the follow-up listening. From the trigger it would be 3.2 s.
-        #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(2_200)))
+        // Measured from the start of the follow-up listening. From the trigger it would be 4.2 s.
+        #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(3_200)))
 
         clock.advance(by: .seconds(1))
         gateway.send(.delta("Hello there, how are"))
@@ -453,9 +453,9 @@ struct TurnCoordinatorSpeakingTests {
 
         // The first answer set its first text and first sound at 1 s. The follow-up records its own.
         #expect(coordinator.timings == TurnTimings(
-            endOfSpeech: .milliseconds(2_200),
-            firstText: .milliseconds(3_200),
-            firstSound: .milliseconds(3_700)
+            endOfSpeech: .milliseconds(3_200),
+            firstText: .milliseconds(4_200),
+            firstSound: .milliseconds(4_700)
         ))
     }
 
