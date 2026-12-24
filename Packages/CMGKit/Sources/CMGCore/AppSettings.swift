@@ -22,6 +22,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let gatewayAddress = "cmg.gatewayAddress"
         static let localeIdentifier = "cmg.localeIdentifier"
         static let armedMode = "cmg.armedMode"
+        static let glassesCamera = "cmg.glassesCamera"
         static let pcVoice = "cmg.pcVoice"
         static let silenceWait = "cmg.silenceWait"
         static let interruptsByTalking = "cmg.interruptsByTalking"
@@ -71,6 +72,12 @@ public final class SettingsStore: @unchecked Sendable {
     public var isArmedModeOn: Bool {
         get { defaults.bool(forKey: Key.armedMode) }
         set { defaults.set(newValue, forKey: Key.armedMode) }
+    }
+
+    /// Opt in before configuring Meta's toolkit or asking for Bluetooth access (ADR 0054).
+    public var usesGlassesCamera: Bool {
+        get { defaults.bool(forKey: Key.glassesCamera) }
+        set { defaults.set(newValue, forKey: Key.glassesCamera) }
     }
 
     /// True when the answer plays with the voice of the gateway, and not with the one of the phone (ADR 0046).

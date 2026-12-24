@@ -4,6 +4,19 @@ import Testing
 /// Tests of the rule that one part of the app uses the audio at a time (ADR 0033).
 @MainActor
 struct AudioOwnershipTests {
+    @Test func cameraCheckExcludesBothAudioUsersInBothDirections() {
+        for other in [AudioOwnership.Owner.voice, .audioCheck] {
+            let ownership = AudioOwnership()
+            #expect(ownership.claim(other))
+            #expect(!ownership.claim(.cameraCheck))
+            ownership.release(other)
+            #expect(ownership.claim(.cameraCheck))
+            #expect(!ownership.claim(other))
+            ownership.release(.cameraCheck)
+            #expect(ownership.claim(other))
+        }
+    }
+
     @Test func theSecondOwnerIsRefusedUntilTheFirstReleases() {
         let ownership = AudioOwnership()
         #expect(ownership.owner == nil)

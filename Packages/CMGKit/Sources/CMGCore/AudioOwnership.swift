@@ -11,6 +11,8 @@ import Observation
 @Observable
 public final class AudioOwnership {
     public enum Owner: Sendable, Equatable {
+        /// The Settings camera test silences the glasses speakers (ADR 0054).
+        case cameraCheck
         /// The test that records and plays back, or the session that the user holds active on the Home screen.
         case audioCheck
         /// A turn that runs, or armed mode.

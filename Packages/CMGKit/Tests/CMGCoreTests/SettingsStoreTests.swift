@@ -16,6 +16,17 @@ struct SettingsStoreTests {
         try body(defaults)
     }
 
+    @Test func glassesCameraRequiresAnExplicitOptIn() {
+        withDefaults { defaults in
+            let store = SettingsStore(defaults: defaults)
+            #expect(!store.usesGlassesCamera)
+            store.usesGlassesCamera = true
+            #expect(SettingsStore(defaults: defaults).usesGlassesCamera)
+            store.usesGlassesCamera = false
+            #expect(!SettingsStore(defaults: defaults).usesGlassesCamera)
+        }
+    }
+
     @Test func gatewayAddressIsEmptyByDefault() {
         withDefaults { defaults in
             #expect(SettingsStore(defaults: defaults).gatewayAddress == "")

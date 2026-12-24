@@ -1,5 +1,7 @@
 > **Note (4 December 2026).** This is a copy of the original plan. The plan uses the working name **Lookout**. The project is now called **Claude Meta Glass**. The name mapping is in [`decisions.md`](decisions.md). Every difference from this plan is an ADR in [`adr/`](adr/README.md); this replaces the rule in "Rules for all work" to record deviations in `docs/decisions.md`.
 
+> **Fix11 correction (24 December 2026).** [ADR 0054](adr/0054-opt-in-bluetooth-camera.md) replaces the original Wi-Fi and account assumptions below. The camera uses Bluetooth Classic. A private gateway over Tailscale should work, with mobile data still untested. Since 9 December 2026, [Developer Mode requires a verified developer account and a linked test account](https://wearables.developer.meta.com/docs/develop/verification/).
+
 # Claude on Ray-Ban Meta Glasses: Project Plan
 
 Dec 2, 2026 · Emad Mokhtar
@@ -50,7 +52,7 @@ I made the choices below so that the plan is complete. Change any of them before
 - [ ] **Do you have a paid Apple Developer Program membership?** Voice works with a free Apple account. The recommended camera path over Wi-Fi needs it. A slower path over Bluetooth Classic works with a free account. See decision D11.
 - [ ] **Which iPhone and iOS version?** The toolkit needs iOS 17.2 or later. The Action Button exists on iPhone 15 Pro and later.
 - [ ] **Which glasses model?** Ray-Ban Meta Gen 1 or Gen 2. Both are camera glasses. I ask because firmware behaviour can differ.
-- [ ] **Where will the gateway run?** For the Wi-Fi camera path it must be reachable from the internet over HTTPS. See Architecture, "Why the gateway must be public".
+- [ ] **Where will the gateway run?** See "Gateway reachability during a capture". Fix11 uses a private gateway.
 - [ ] **Does your Mac have Xcode 26.4 or later?** The toolkit's current documentation requires it.
 
 ## Architecture
@@ -121,14 +123,14 @@ This is the Milestone 6 design, where Claude decides when to look.
 6. The gateway gives the photo to Claude as the result of the tool call. Claude answers. The gateway streams the answer.
 7. The app speaks the answer.
 
-### Why the gateway must be public
+### Gateway reachability during a capture
 
 The toolkit documentation says that the phone joins a Wi-Fi network hosted by the glasses for camera streaming. That network has no internet. So I expect iOS to send internet traffic over mobile data during a photo. **VERIFY** this on your hardware in Milestone 5.
 
-Two consequences follow:
+Two risks for that Wi-Fi design:
 
-- A gateway on your home network (an address like `192.168.x.x`) is not reachable at that moment. The gateway needs a public HTTPS address.
-- The photo upload uses mobile data. The app must shrink the photo first.
+- A home network address like `192.168.x.x` may be unreachable while the phone is on another network. A private tunnel such as Tailscale should work with mobile data. **VERIFY** before relying on it.
+- Mobile uploads can use significant data.
 
 This section applies to the Wi-Fi camera path. With the Bluetooth Classic path from decision D11, the phone stays on its normal network. A gateway on your home network then keeps working.
 
@@ -215,13 +217,13 @@ The voice part needs only a Mac, an iPhone, a free Apple account and a Claude AP
 | Apple Developer Program, paid (99 USD per year) | Camera (Milestone 5 and later) | Camera streaming needs two capabilities: Hotspot Configuration and Access Wi-Fi Information. Meta's support confirms that a free account cannot sign them. A slower Bluetooth Classic path works with a free account. See decision D11. |
 | Glasses paired in the Meta AI app | Everything | Update the glasses firmware and the Meta AI app first. |
 | Developer Mode in the Meta AI app | Camera | It lets an unregistered app connect. The toolkit documentation gives the path Settings, then your glasses, then Developer Mode. Other guides say Settings, App Info, then tap the version number five times. The path depends on the app version. Developer Mode turns off after a firmware update. |
-| Meta Wearables Developer Center account | Later, optional | Not needed in Developer Mode. Needed for "Hey Meta, open the Lookout app" and for approval of some experimental features. |
+| Meta Wearables Developer Center account | Camera | Developer Mode requires verification and a linked test account. See ADR 0054. |
 | Claude API key | Gateway | Create it in the Claude Console at platform.claude.com. Billing must be active. |
 | Go, current stable release | Gateway |  |
 | XcodeGen | iOS project file | `brew install xcodegen` |
 | Docker | Gateway deployment, optional |  |
-| A host with a public HTTPS address | Gateway, for the Wi-Fi camera path | For the voice part, the Mac on the same Wi-Fi is enough. |
-| Mobile data on the phone | Camera | See "Why the gateway must be public". |
+| A gateway reachable by the phone | Voice and camera | Fix11 uses the private gateway for both. |
+| Mobile data on the phone | Away from Wi-Fi | See "Gateway reachability during a capture". |
 
 ### Toolkit facts this plan depends on
 
@@ -609,7 +611,7 @@ Order and dependencies:
 
 - Milestone 1 (gateway) and Milestone 2 (audio proof) do not depend on each other. Two Claude Code sessions can work on them at the same time.
 - Milestone 3 needs 1 and 2. Milestone 4 needs 3.
-- Milestone 5 needs 3 and Developer Mode. With the Wi-Fi camera path, it also needs the paid Apple membership and a public gateway address.
+- Milestone 5 needs 3 and Developer Mode. Only the Wi-Fi camera path needs the paid Apple membership.
 - Milestone 6 needs 5.
 
 My estimate for one weekend is Milestones 0 to 4, and a start on 5. This is a guess. The **VERIFY** items decide the real speed.
@@ -791,7 +793,7 @@ These steps are for the Wi-Fi camera path. For the Bluetooth Classic path, skip 
 1. Join the Apple Developer Program. Choose the paid team in Xcode.
 2. Check that the two capabilities are present: Hotspot Configuration and Access Wi-Fi Information. Build and install again.
 3. In the Meta AI app, update the glasses firmware. Then turn on Developer Mode.
-4. Give the gateway a public HTTPS address. Enter the new address in the app's Settings.
+4. Check that the phone can reach the gateway and enter its address in Settings.
 5. In the app, open Debug and press Register. The Meta AI app opens. Approve. iOS returns to our app.
 6. Press "Request camera permission". In the Meta AI app, choose "allow always".
 7. Press "Take test photo". The first time, iOS asks for Local Network access and asks to join the glasses' Wi-Fi network. Allow both.
@@ -813,7 +815,7 @@ These steps are for the Wi-Fi camera path. For the Bluetooth Classic path, skip 
 | Registration never finishes | The URL scheme in `CFBundleURLTypes` differs from `MWDAT`, `AppLinkURLScheme`. Or no internet. | Make both values the same. Registration needs internet. |
 | The stream stays in `waitingForDevice` | Meta's Developer Mode is off, or the Wi-Fi capabilities are missing | Turn on Developer Mode. Check the two capabilities and the paid team. |
 | The camera stream is paused | A tap on the touchpad pauses a stream | Tap once more to resume. |
-| A photo turn fails only away from home | The gateway is not public, or mobile data is off | Use the public address. Turn on mobile data. |
+| A photo turn fails only away from home | No route to the private gateway | Check Tailscale, mobile data and gateway reachability. |
 
 ## Testing
 
@@ -984,7 +986,7 @@ For the other milestones, use the same pattern: name the milestone, name what to
 - [ ] Turn on Developer Mode on the iPhone and in the Meta AI app.
 - [ ] Approve the registration and the camera permission in the Meta AI app.
 - [ ] Run every hardware check and report the result to Claude Code.
-- [ ] Choose and set up the public address for the gateway.
+- [ ] Check that the phone can reach the private gateway.
 
 ## Glossary
 

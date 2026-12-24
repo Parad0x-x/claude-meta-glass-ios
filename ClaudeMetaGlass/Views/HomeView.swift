@@ -50,6 +50,7 @@ struct HomeView: View {
                 return
             }
             Task { await composition.followArmedSetting() }
+            Task { await composition.camera.refresh() }
         }
         // The audio check has given the audio back, so armed mode can have it.
         .onChange(of: composition.ownership.owner) { _, owner in
@@ -60,6 +61,8 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showsSettings, onDismiss: { gatewayCheckCount += 1 }) {
             SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice)
+                .environment(composition.camera)
+                .environment(composition.ownership)
         }
     }
 
@@ -127,7 +130,7 @@ struct HomeView: View {
             }
             AudioCheckSection(audio: audio, glasses: composition.settings.glassesRule)
                 // The audio check and voice cannot share the audio (ADR 0033).
-                .disabled(composition.ownership.owner == .voice)
+                .disabled(composition.ownership.owner == .voice || composition.ownership.owner == .cameraCheck)
         }
     }
 

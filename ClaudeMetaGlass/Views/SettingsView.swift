@@ -65,6 +65,7 @@ struct SettingsView: View {
                 voiceSection
                 glassesSection
                 armedSection
+                CameraSection()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

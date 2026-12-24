@@ -14,6 +14,9 @@ let package = Package(
         .library(name: "CMGTriggers", targets: ["CMGTriggers"]),
         .library(name: "CMGGlasses", targets: ["CMGGlasses"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/meta/meta-wearables-dat-ios", exact: "1.2.0"),
+    ],
     targets: [
         // State machine, sentence chunker, protocols and models. No Apple audio or speech frameworks.
         .target(name: "CMGCore"),
@@ -27,7 +30,11 @@ let package = Package(
         // One type per trigger source.
         .target(name: "CMGTriggers", dependencies: ["CMGCore"]),
         // The only module that imports Meta's Wearables Device Access Toolkit (Milestone 5).
-        .target(name: "CMGGlasses", dependencies: ["CMGCore"]),
+        .target(name: "CMGGlasses", dependencies: [
+            "CMGCore",
+            .product(name: "MWDATCore", package: "meta-wearables-dat-ios"),
+            .product(name: "MWDATCamera", package: "meta-wearables-dat-ios"),
+        ]),
         .testTarget(name: "CMGCoreTests", dependencies: ["CMGCore"]),
         .testTarget(name: "CMGAudioTests", dependencies: ["CMGAudio", "CMGCore"]),
         .testTarget(name: "CMGGatewayTests", dependencies: ["CMGGateway", "CMGCore"]),

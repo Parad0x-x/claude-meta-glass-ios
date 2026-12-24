@@ -17,6 +17,9 @@ settings:
 packages:
   CMGKit:
     path: Packages/CMGKit
+  meta-wearables-dat-ios:
+    url: https://github.com/meta/meta-wearables-dat-ios
+    exactVersion: "1.2.0"
 
 targets:
   ClaudeMetaGlass:
@@ -48,6 +51,22 @@ targets:
           - CMGTriggers
           - CMGGlasses
 
+  ClaudeMetaGlassTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ClaudeMetaGlassTests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: local.ClaudeMetaGlassTests
+    dependencies:
+      - target: ClaudeMetaGlass
+      - package: CMGKit
+        products: [CMGCore, CMGGlasses]
+      - package: meta-wearables-dat-ios
+        product: MWDATMockDevice
+
 schemes:
   ClaudeMetaGlass:
     build:
@@ -58,6 +77,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - ClaudeMetaGlassTests
         - package: CMGKit/CMGCoreTests
         - package: CMGKit/CMGAudioTests
         - package: CMGKit/CMGGatewayTests
