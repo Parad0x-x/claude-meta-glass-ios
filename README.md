@@ -78,6 +78,8 @@ make test DESTINATION='platform=iOS Simulator,name=iPhone 17'
 
 `make test-kit` runs the `CMGKit` tests from the package alone. `make help` lists all targets.
 
+Without a Mac, `scripts/test-on-linux.sh` runs the tests that need no Apple framework (`CMGCore` and the SSE parser) on Linux. It needs Swift 6.3 and `rsync`.
+
 ## Set up Claude Code for Meta's toolkit
 
 Meta ships a Claude Code plugin with the toolkit. It gives Claude Code skills, a search over Meta's documentation, and a mock device server. The mock device server needs Python 3.8 or later.
@@ -149,7 +151,7 @@ claude-meta-glass-ios/
 │   │   └── CMGGlasses/      the only module that imports Meta's toolkit
 │   └── Tests/               CMGCoreTests, CMGAudioTests, CMGGatewayTests, CMGSpeechTests, CMGTriggersTests
 ├── Config/                  Debug.xcconfig, Release.xcconfig, Secrets.example.xcconfig
-├── scripts/                 simulator-id.sh
+├── scripts/                 simulator-id.sh, test-on-linux.sh
 ├── docs/                    PLAN.md, adr/ (decisions), decisions.md (name mapping),
 │                            superpowers/plans/ (implementation plans)
 ├── Makefile

@@ -29,7 +29,7 @@ Milestone 4 (hands-free trigger and background): the code is done. It added arme
   - `CMGTriggers`: one type per trigger source. `RemoteCommandTrigger` is the media button (a tap on the glasses).
   - `CMGGlasses`: the only module that imports Meta's toolkit.
 - `Config/`: `Debug.xcconfig` and `Release.xcconfig`. `Secrets.xcconfig` holds the team ID and bundle ID. It is local, and Git ignores it.
-- `scripts/simulator-id.sh`: finds an iPhone simulator for `make test`.
+- `scripts/simulator-id.sh`: finds an iPhone simulator for `make test`. `scripts/test-on-linux.sh`: runs the portable tests without Xcode.
 
 ## Commands
 
@@ -41,7 +41,13 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-Run `make build` and `make test` before you say that a task is done. On Linux there is no `xcodebuild`. Then say clearly that you could not build or test.
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 330 of 489, in seconds. Run it after every change (ADR 0048):
+
+```
+wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh
+```
+
+Work on the PC. Use the Mac only when a version is ready for the iPhone: run `make build` and `make test` there once, on one simulator, then build the IPA. Before that, say clearly which changed modules were not built or tested.
 
 ## How to work
 
