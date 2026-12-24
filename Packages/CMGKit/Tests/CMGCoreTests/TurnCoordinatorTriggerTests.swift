@@ -104,6 +104,50 @@ struct TurnCoordinatorTriggerTests {
         #expect(!log.entries.contains("speaker.stop"))
     }
 
+    // MARK: The wake phrase (ADR 0049)
+
+    /// Asks a question and returns while the answer is spoken and more of it can come.
+    private func startSpeaking(_ answer: String) async {
+        await startListening()
+        transcriber.send(.final("Hello"))
+        await waitUntil { gateway.requests.count == 1 }
+        gateway.send(.delta(answer))
+        await waitUntil { coordinator.state == .speaking }
+    }
+
+    @Test func theWakePhraseStopsTheAnswerAndItsRequest() async {
+        await startSpeaking("Hello there, how are you today? I am")
+
+        #expect(coordinator.trigger(from: .wakePhrase) == .accepted)
+
+        #expect(log.entries.last == "speaker.stop")
+        await waitUntil { coordinator.state == .listening && transcriber.isTranscribing }
+        #expect(gateway.lastStreamWasCancelled)
+    }
+
+    @Test func theWakePhraseDoesNotStopAnAnswerThatSaysTheName() async {
+        await startSpeaking("Hello there, how are you today? I am Ater")
+        gateway.send(.delta("nis"))
+        await waitUntil { coordinator.answer.hasSuffix("Aternis") }
+
+        #expect(coordinator.trigger(from: .wakePhrase) == .ignoredCommand)
+
+        #expect(coordinator.state == .speaking)
+        #expect(!log.entries.contains("speaker.stop"))
+        // A press is never the app's own voice.
+        #expect(coordinator.trigger(from: .button) == .accepted)
+    }
+
+    @Test func theWakePhraseWhileListeningDoesNotStopTheQuestion() async {
+        await startListening()
+
+        #expect(coordinator.trigger(from: .wakePhrase) == .ignoredCommand)
+
+        await settle()
+        #expect(coordinator.state == .listening)
+        #expect(transcriber.isTranscribing)
+    }
+
     @Test func aTurnThatIsStoppedBeforeTheSessionStartsReleasesTheAudio() async {
         coordinator.trigger()
         // The turn task has not run yet, so the session was never activated.

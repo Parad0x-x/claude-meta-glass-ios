@@ -56,3 +56,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0046](0046-play-the-voice-of-the-gateway.md) | Play the answer with the voice of the gateway, through the app's own audio engine | Accepted |
 | [0047](0047-replace-an-engine-that-stands-still.md) | Replace an engine that stands still, so that "Hey Aternis" works after the answer | Accepted |
 | [0048](0048-test-the-portable-code-on-the-pc.md) | Test the portable code on the PC, and use the Mac only for a final version | Accepted |
+| [0049](0049-interrupt-the-answer-with-the-wake-phrase.md) | "Hey Aternis" interrupts the answer | Accepted |

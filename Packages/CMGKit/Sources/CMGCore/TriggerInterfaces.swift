@@ -32,7 +32,8 @@ public enum TriggerResult: Sendable, Equatable {
     case ignoredWhileThinking
     /// The audio check uses the audio, so no turn can start (ADR 0033).
     case audioInUse
-    /// A command that a headset can also send with no tap, so it does nothing (ADR 0041).
+    /// A command that a headset can also send with no tap (ADR 0041), or a wake phrase that asks for nothing (ADR 0049), so
+    /// it does nothing.
     case ignoredCommand
 }
 

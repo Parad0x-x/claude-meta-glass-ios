@@ -66,8 +66,9 @@ public final class TurnCoordinator {
         isBusy || voice.canStartInBackground
     }
 
-    /// Called just before a turn starts, by any trigger. The wake phrase listener gives the microphone tap back here.
-    @ObservationIgnored public var willStartTurn: (@MainActor () -> Void)?
+    /// Called just before the app listens to a question, the first one or a follow-up. The wake phrase listener gives the
+    /// microphone tap back here.
+    @ObservationIgnored public var willStartQuestion: (@MainActor () -> Void)?
     /// The system text of the last recogniser failure, spoken or not, for the Home screen.
     public private(set) var lastTranscriberError: String?
 
@@ -143,7 +144,8 @@ public final class TurnCoordinator {
     /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
     ///   speaking state, so a press stops it.
     ///
-    /// A command that a headset can also send with no press does nothing in every state (ADR 0041).
+    /// A command that a headset can also send with no press does nothing in every state (ADR 0041). The wake phrase does
+    /// nothing while the app listens, and while it speaks an answer that says the name (ADR 0049).
     ///
     /// Every press that cancels something stops the speaker first, so a sentence never plays on.
     ///
@@ -151,9 +153,24 @@ public final class TurnCoordinator {
     @discardableResult
     public func trigger(from kind: TriggerKind = .button) -> TriggerResult {
         // The record shows in the hardware check that an ignored command arrived.
-        let result = kind.isAlwaysAPress ? act() : .ignoredCommand
+        let isIgnored = !kind.isAlwaysAPress || (kind == .wakePhrase && ignoresWakePhrase)
+        let result = isIgnored ? .ignoredCommand : act()
         lastTrigger = TriggerRecord(kind: kind, result: result)
         return result
+    }
+
+    /// True when the wake phrase asks for nothing (ADR 0049).
+    private var ignoresWakePhrase: Bool {
+        switch state {
+        case .listening:
+            // It came just before the answer ended. The user has what they want, and a press would end the turn.
+            true
+        case .speaking:
+            // The microphone may have heard the app say it.
+            WakePhrase.isHeard(in: answer)
+        case .idle, .thinking, .capturing:
+            false
+        }
     }
 
     /// Does what the trigger asks for in the current state.
@@ -201,7 +218,6 @@ public final class TurnCoordinator {
     // MARK: The turn
 
     private func startTurn() {
-        willStartTurn?()
         failure = nil
         // The state changes at once, so a second press cannot start a second turn.
         beginQuestion()
@@ -212,6 +228,7 @@ public final class TurnCoordinator {
     /// Starts the listening of a question: the first one at the trigger, a follow-up after an answer
     /// or after barge-in. The text of the last question goes, and the times start again (ADR 0023).
     private func beginQuestion() {
+        willStartQuestion?()
         state = .listening
         transcript = ""
         answer = ""

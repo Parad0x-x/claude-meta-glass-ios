@@ -1,28 +1,35 @@
 import Observation
 
-/// Lets the wake phrase listener run while armed mode has the audio and no turn runs, for as long as the app runs, and
-/// sends what it hears to the coordinator. `.armed` means the glasses microphone, never the one of the phone (ADR 0044).
+/// Lets the wake phrase listener run while armed mode has the audio and either no turn runs or the answer is spoken, for as
+/// long as the app runs, and sends what it hears to the coordinator. `.armed` means the glasses microphone, never the one of
+/// the phone (ADR 0044).
 ///
-/// A turn lasts from the trigger until the last follow-up question, so the listener never hears the answer, whichever voice
-/// speaks it, and it listens again after every turn.
+/// During the answer the phrase interrupts it. The listener can hear the answer too, so the coordinator may ignore the phrase
+/// (ADR 0049).
 @MainActor
 public func followWakePhrase(_ listener: any TriggerSource, voice: VoiceSession, coordinator: TurnCoordinator) {
-    // Any trigger can start a turn; the listener gives the microphone tap back before the turn's transcriber takes it.
-    coordinator.willStartTurn = {
+    // Any trigger can start a question; the listener gives the microphone tap back before the transcriber takes it.
+    coordinator.willStartQuestion = {
         listener.stop()
+    }
+    func followState() {
+        if voice.armedState == .armed, coordinator.state == .idle || coordinator.state == .speaking {
+            listener.start()
+        } else {
+            listener.stop()
+        }
     }
     Task {
         for await kind in listener.events {
-            coordinator.trigger(from: kind)
+            // The listener stops when it reports the phrase. After an ignored one no state changes, so it starts again here.
+            if coordinator.trigger(from: kind) != .accepted {
+                followState()
+            }
         }
     }
     Task {
         while true {
-            if voice.armedState == .armed, coordinator.state == .idle {
-                listener.start()
-            } else {
-                listener.stop()
-            }
+            followState()
             await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
                 withObservationTracking {
                     _ = voice.armedState

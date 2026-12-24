@@ -155,7 +155,7 @@ private extension TriggerRecord {
         case .accepted: source
         case .ignoredWhileThinking: "\(source), ignored while thinking"
         case .audioInUse: "\(source), refused because of the audio check"
-        case .ignoredCommand: "\(source), ignored because it can come without a tap"
+        case .ignoredCommand: "\(source), ignored because it may not come from you"
         }
     }
 }
