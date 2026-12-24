@@ -1,5 +1,7 @@
 > **Note (4 December 2026).** This is a copy of the original plan. The plan uses the working name **Lookout**. The project is now called **Claude Meta Glass**. The name mapping is in [`decisions.md`](decisions.md). Every difference from this plan is an ADR in [`adr/`](adr/README.md); this replaces the rule in "Rules for all work" to record deviations in `docs/decisions.md`.
 
+> **Fix11 correction (24 December 2026).** [ADR 0054](adr/0054-opt-in-bluetooth-camera.md) replaces the original Wi-Fi and account assumptions below. The camera uses Bluetooth Classic. A private gateway over Tailscale should work, with mobile data still untested. Since 9 December 2026, [Developer Mode requires a verified developer account and a linked test account](https://wearables.developer.meta.com/docs/develop/verification/).
+
 # Claude on Ray-Ban Meta Glasses: Project Plan
 
 Dec 2, 2026 · Emad Mokhtar
@@ -215,7 +217,7 @@ The voice part needs only a Mac, an iPhone, a free Apple account and a Claude AP
 | Apple Developer Program, paid (99 USD per year) | Camera (Milestone 5 and later) | Camera streaming needs two capabilities: Hotspot Configuration and Access Wi-Fi Information. Meta's support confirms that a free account cannot sign them. A slower Bluetooth Classic path works with a free account. See decision D11. |
 | Glasses paired in the Meta AI app | Everything | Update the glasses firmware and the Meta AI app first. |
 | Developer Mode in the Meta AI app | Camera | It lets an unregistered app connect. The toolkit documentation gives the path Settings, then your glasses, then Developer Mode. Other guides say Settings, App Info, then tap the version number five times. The path depends on the app version. Developer Mode turns off after a firmware update. |
-| Meta Wearables Developer Center account | Later, optional | Not needed in Developer Mode. Needed for "Hey Meta, open the Lookout app" and for approval of some experimental features. |
+| Meta Wearables Developer Center account | Camera | Developer Mode requires verification and a linked test account. See ADR 0054. |
 | Claude API key | Gateway | Create it in the Claude Console at platform.claude.com. Billing must be active. |
 | Go, current stable release | Gateway |  |
 | XcodeGen | iOS project file | `brew install xcodegen` |
