@@ -17,9 +17,15 @@ struct OverheardSpeechTests {
     /// The glasses remove the voice of the app: everything is from the user.
     @Test(arguments: [
         "what about Spain", "tell me more", "Paris Texas", "stop", "why", "Hey Aternis", "no I meant Germany", "you can sleep",
-        "what about the capital of Spain",
+        "what about the capital of Spain", "Paris", "yes",
     ])
     func wordsOfTheUserAreFound(heard: String) {
+        #expect(OverheardSpeech.find(in: heard, answer: Self.answer, echo: .none)?.firstWord == 0)
+    }
+
+    /// At the start of the first answer the app does not know yet if the microphone hears it.
+    @Test(arguments: ["what about Spain", "tell me more", "stop", "Hey Aternis", "no I meant Germany", "you can sleep", "what about the capital of Spain"])
+    func wordsOfTheUserAreFoundInDoubt(heard: String) {
         #expect(own(heard) == heard)
     }
 
@@ -38,6 +44,7 @@ struct OverheardSpeechTests {
         ("The capital of France is Paris what about Spain", "what about Spain"),
         ("the capitol of trance is Paris a city no I meant Germany", "no I meant Germany"),
         ("The capital of France is Paris, a city on stop", "stop"),
+        ("The capital of France is Paris, a city on wait a second", "wait a second"),
         ("The capital of France is Paris, a city Hey Aternis", "Hey Aternis"),
         ("The capital of France is Paris a city on the Seine um you can sleep", "you can sleep"),
     ])
@@ -57,10 +64,54 @@ struct OverheardSpeechTests {
         #expect(own("the roof too", answer: "Noted, sir.") == "the roof too")
     }
 
+    /// Found by a review: every word stands in the answer, or most of them.
+    @Test func wordsOfTheAnswerCanBeFromTheUserToo() {
+        let question = "Did you mean the landing page or the website?"
+        #expect(own("the landing page", answer: question) == nil)
+        #expect(OverheardSpeech.find(in: "the landing page", answer: question, echo: .none)?.firstWord == 0)
+        #expect(own("stop", answer: "The bus will stop at noon.") == "stop")
+        #expect(own("You can buy it online you can sleep", answer: "You can buy it online.") == "you can sleep")
+    }
+
+    /// The gateway writes "5:30" or "$105", and the recogniser first writes the words.
+    @Test func aNumberInOtherLettersIsNotNew() {
+        #expect(own("It's five", answer: "It's 5:30 PM, sir.") == nil)
+        #expect(own("It's five thirty PM sir", answer: "It's 5:30 PM, sir.") == nil)
+        #expect(own("one hundred and five dollars in all", answer: "That is $105 in all.") == nil)
+        #expect(own("no five thirty", answer: "It's 6 PM, sir.") == "no five thirty")
+    }
+
+    @Test func theAppLearnsIfTheGlassesHearIt() {
+        func learn(_ heard: String, _ before: OverheardSpeech.Echo = .unknown) -> OverheardSpeech.Echo {
+            OverheardSpeech.learn(from: heard, answer: Self.answer, before: before)
+        }
+        #expect(learn("") == .none)
+        #expect(OverheardSpeech.learn(from: "", answer: "Noted, sir.", before: .unknown) == .unknown)
+        #expect(learn("The capital of France") == .heard)
+        #expect(learn("the capitol of trance is Paris") == .heard)
+        #expect(learn("what about Spain") == .unknown)
+        // The user repeats a few words.
+        #expect(learn("a city", .none) == .none)
+        #expect(learn("the Eiffel Tower", .none) == .none)
+        #expect(learn("The capital of France is Paris", .none) == .heard)
+        #expect(learn("", .heard) == .heard)
+    }
+
+    /// Once the app has heard itself, two wrong words of a short answer do not stop it.
+    @Test func afterAnEchoAShortAnswerMayBeWrittenWrong() {
+        #expect(own("Notice sir", answer: "Noted, sir.") == "Notice sir")
+        #expect(OverheardSpeech.find(in: "Notice sir", answer: "Noted, sir.", echo: .heard) == nil)
+        #expect(OverheardSpeech.find(in: "what about Spain", answer: "Noted, sir.", echo: .heard)?.firstWord == 0)
+        #expect(OverheardSpeech.find(in: "stop", answer: "Noted, sir.", echo: .heard)?.firstWord == 0)
+    }
+
     @Test func oneWordMustStayLonger() {
-        #expect(OverheardSpeech.find(in: "why", answer: Self.answer)?.settle == .milliseconds(700))
-        #expect(OverheardSpeech.find(in: "why is", answer: Self.answer)?.settle == .milliseconds(300))
-        #expect(OverheardSpeech.find(in: "The capital of France why not Spain", answer: Self.answer)?.settle == .milliseconds(500))
+        #expect(OverheardSpeech.find(in: "why", answer: Self.answer, echo: .none)?.settle == .milliseconds(700))
+        #expect(OverheardSpeech.find(in: "why is", answer: Self.answer, echo: .none)?.settle == .milliseconds(300))
+        #expect(OverheardSpeech.find(in: "why", answer: Self.answer)?.settle == .milliseconds(1_000))
+        #expect(OverheardSpeech.find(in: "tell me more", answer: Self.answer)?.settle == .milliseconds(1_000))
+        #expect(OverheardSpeech.find(in: "The capital of France why not Spain", answer: Self.answer)?.settle == .milliseconds(1_000))
+        #expect(OverheardSpeech.find(in: "The capital of France stop", answer: Self.answer)?.settle == .milliseconds(700))
     }
 
     @Test(arguments: ["stop", "Stop.", "wait", "hold on a second", "okay stop", "Hey Aternis", "Hey Aternis, stop", "that's enough", "um wait"])

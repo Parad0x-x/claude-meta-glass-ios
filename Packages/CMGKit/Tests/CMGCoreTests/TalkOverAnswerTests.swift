@@ -71,7 +71,11 @@ struct TalkOverAnswerTests {
     }
 
     /// Asks a question, and returns while the answer is spoken and the app listens over it.
-    private func askUntilTheAnswerPlays(_ answer: String = Self.answer, stopReason: String = "end_turn") async -> Gate {
+    private func askUntilTheAnswerPlays(
+        _ answer: String = Self.answer,
+        stopReason: String = "end_turn",
+        isStart: Bool = false
+    ) async -> Gate {
         await voice.setArmed(true)
         let end = Gate()
         speaker.finishGate = end
@@ -85,6 +89,8 @@ struct TalkOverAnswerTests {
         await waitUntil { end.isWaiting && transcriber.isTranscribing }
         #expect(coordinator.state == .speaking)
         #expect(!listener.isListening)
+        // The app has spoken for a while. The microphone would have heard it by now.
+        await wait(isStart ? 0 : 2_500)
         return end
     }
 
@@ -119,17 +125,28 @@ struct TalkOverAnswerTests {
     }
 
     @Test func theVoiceOfTheAppIsNotPartOfTheQuestion() async {
-        _ = await askUntilTheAnswerPlays()
+        _ = await askUntilTheAnswerPlays(isStart: true)
         await hear("The capital of France is Paris")
         await wait(5_000)
         #expect(coordinator.state == .speaking)
 
         await hear("The capital of France is Paris no I meant")
-        await wait(500)
+        await wait(1_000)
         await hear("The capital of France is Paris no I meant Germany")
         await wait(2_200)
 
         #expect(gateway.requests.last?.text == "no I meant Germany")
+    }
+
+    /// Wrong words at the start of the first answer: the microphone may hear the app, and the text is right a moment later.
+    @Test func aWrongStartOfTheVoiceOfTheAppStopsNothing() async {
+        _ = await askUntilTheAnswerPlays(isStart: true)
+        await hear("The cap it all")
+        await wait(800)
+        await hear("The capital of France")
+        await wait(5_000)
+        #expect(coordinator.state == .speaking)
+        #expect(!log.entries.contains("speaker.stop"))
     }
 
     /// The recogniser writes a word and takes it back.
@@ -137,7 +154,7 @@ struct TalkOverAnswerTests {
         _ = await askUntilTheAnswerPlays()
         await hear("art")
         await wait(600)
-        await hear("the")
+        await hear("um")
         await wait(5_000)
         #expect(coordinator.state == .speaking)
         #expect(!log.entries.contains("speaker.stop"))
@@ -175,7 +192,7 @@ struct TalkOverAnswerTests {
         end.open()
         await waitUntil { coordinator.state == .listening && startCues == 2 && transcriber.isTranscribing }
         await settle()
-        #expect(transcriptions == 3)
+        #expect(transcriptions == 2)
         await wait(6_000)
         await waitUntil { coordinator.state == .idle && listener.isListening }
         #expect(!transcriber.isTranscribing)
@@ -185,7 +202,7 @@ struct TalkOverAnswerTests {
     @Test func aPressStillStopsTheAnswer() async {
         _ = await askUntilTheAnswerPlays()
         coordinator.trigger()
-        await waitUntil { coordinator.state == .listening && startCues == 2 && transcriptions == 3 }
+        await waitUntil { coordinator.state == .listening && startCues == 2 }
         await settle()
         #expect(transcriber.isTranscribing)
         #expect(coordinator.transcript.isEmpty)
@@ -194,16 +211,85 @@ struct TalkOverAnswerTests {
     /// The recogniser gives up after a long silence. The app listens again a second later.
     @Test(arguments: [false, true])
     func aRecogniserThatEndsStartsAgain(fails: Bool) async {
-        _ = await askUntilTheAnswerPlays()
+        _ = await askUntilTheAnswerPlays(isStart: true)
         fails ? transcriber.fail(CancellationError()) : transcriber.finish()
         await settle()
         #expect(!transcriber.isTranscribing)
         await wait(1_000)
         #expect(transcriber.isTranscribing)
         await hear("tell me more")
-        await wait(300)
+        await wait(1_000)
         #expect(coordinator.transcript == "tell me more")
         #expect(coordinator.failure == nil)
+    }
+
+    /// The user starts in the last moment of the answer, or presses the button while speaking.
+    @Test(arguments: [false, true])
+    func wordsJustBeforeTheEndAreKept(isPress: Bool) async {
+        let end = await askUntilTheAnswerPlays()
+        await hear("what about")
+        if isPress {
+            coordinator.trigger()
+        } else {
+            end.open()
+        }
+        await waitUntil { coordinator.state == .listening }
+        await settle()
+        #expect(coordinator.transcript == "what about")
+        #expect(startCues == 1)
+        await hear("what about Spain")
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "what about Spain")
+        #expect(transcriptions == 2)
+    }
+
+    /// Nothing was heard, so the same recognition goes on through the start cue, and no first word is lost.
+    @Test func theAnswerToAQuestionOfTheAppCanUseItsWords() async {
+        let end = await askUntilTheAnswerPlays("There are two of them. Did you mean the landing page or the website?")
+        end.open()
+        await waitUntil { coordinator.state == .listening && startCues == 2 }
+        await settle()
+        #expect(transcriptions == 2)
+        await hear("the landing page")
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "the landing page")
+    }
+
+    /// The end of the answer reaches the recogniser late, so the question gets a new recognition.
+    @Test func whenTheGlassesHearTheAppTheQuestionStartsClean() async {
+        let end = await askUntilTheAnswerPlays(isStart: true)
+        await hear("The capital of France is Paris a city")
+        end.open()
+        await waitUntil { coordinator.state == .listening && startCues == 2 && transcriptions == 3 }
+        await settle()
+        #expect(coordinator.transcript.isEmpty)
+        await hear("what about Spain")
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "what about Spain")
+    }
+
+    /// The recogniser writes the words of the app in another way after the user spoke.
+    @Test func theFirstWordOfTheUserStaysWhenTheWordsBeforeChange() async {
+        _ = await askUntilTheAnswerPlays("The meeting is at 5:30 in the main building.", isStart: true)
+        await hear("The meeting is at five thirty in the main building what about next")
+        await wait(1_000)
+        #expect(coordinator.transcript == "what about next")
+        await hear("The meeting is at 5:30 in the main building what about next Monday")
+        #expect(coordinator.transcript == "what about next Monday")
+    }
+
+    @Test func tryAgainOverTheErrorSentenceIsAQuestion() async {
+        _ = await askUntilTheAnswerPlays()
+        await hear("and Spain")
+        await wait(300)
+        await wait(2_200)
+        await waitUntil { coordinator.state == .thinking }
+        gateway.finish(throwing: GatewayError(code: .unknown, message: "x"))
+        await waitUntil { coordinator.state == .speaking && transcriber.isTranscribing }
+        await hear("try again please")
+        await wait(300)
+        await wait(2_200)
+        #expect(gateway.requests.last?.text == "try again please")
     }
 
     @Test func aCallEndsItAtOnce() async {

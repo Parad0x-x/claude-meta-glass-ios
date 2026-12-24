@@ -5,6 +5,16 @@ import Foundation
 /// The glasses should remove the voice of the app from the microphone, but nobody promises it. So words that come from the
 /// answer do not count, also when the recogniser wrote them a little wrong.
 enum OverheardSpeech {
+    /// What the app knows about the microphone. It learns that while it speaks.
+    enum Echo {
+        case unknown
+        /// The app spoke for a while and nothing was heard: the glasses remove its voice. Every word is from the user, also
+        /// a word of the answer: "the landing page" after "the landing page or the website?".
+        case none
+        /// The microphone heard the app.
+        case heard
+    }
+
     struct Finding: Equatable {
         /// The first word of the user, counted in the words between white space.
         let firstWord: Int
@@ -12,10 +22,13 @@ enum OverheardSpeech {
         let settle: Duration
     }
 
-    /// One word, or two when the microphone hears the app, can still be a slip of the recogniser.
+    /// One word can still be a slip of the recogniser. While the microphone hears the app, or may hear it, the first words are often
+    /// wrong, and are right a moment later: measured with the voice of the PC, quiet and with noise (ADR 0052).
     static let settleOneWord = Duration.milliseconds(700)
     static let settleWords = Duration.milliseconds(300)
-    static let settleOverEcho = Duration.milliseconds(500)
+    static let settleInDoubt = Duration.milliseconds(1_000)
+    /// The voice of the app is in the text by then, if the microphone hears it.
+    static let echoComesWithin = Duration.milliseconds(2_500)
 
     /// Only the end of a long text can be new.
     private static let window = 40
@@ -30,34 +43,42 @@ enum OverheardSpeech {
     ]
 
     /// Nil when nothing in `heard` is sure to come from the user.
-    static func find(in heard: String, answer: String) -> Finding? {
-        let all = heard.split(whereSeparator: \.isWhitespace).map(letters)
-        let offset = max(0, all.count - window)
-        let words = Array(all[offset...])
-        let spoken = answer.split(whereSeparator: \.isWhitespace).map(letters).filter { !$0.isEmpty }
-        guard !isPart(words.filter { !$0.isEmpty }, of: spoken) else {
+    static func find(in heard: String, answer: String, echo: Echo = .unknown) -> Finding? {
+        let raw = heard.split(whereSeparator: \.isWhitespace)
+        let offset = max(0, raw.count - window)
+        let words = tokens(raw[offset...])
+        let spoken = tokens(answer.split(whereSeparator: \.isWhitespace)[...]).filter { !$0.isEmpty }
+        // "Stop" can be a word of the answer too.
+        guard echo == .none || !isPart(words.filter { !$0.isEmpty }, of: spoken) || (echo == .unknown && asksNothing(heard)) else {
             return nil
         }
-        let own: Range<Int>
-        let echoEnd = endOfEcho(in: words, spoken: spoken)
-        if let echoEnd {
-            // Words that are also in the answer may be the end of the echo.
-            let isNew = { (word: String) in !spoken.contains { isSame($0, word) } }
-            guard let first = (echoEnd..<words.count).first(where: { isWord(words[$0]) && isNew(words[$0]) }) else {
-                return nil
-            }
-            own = first..<words.count
-            guard words[own].filter({ isWord($0) && isNew($0) }).count > 1 || asksNothing(words[own].joined(separator: " ")) else {
-                return nil
-            }
-        } else {
-            guard let first = words.firstIndex(where: isWord) else {
-                return nil
-            }
-            own = first..<words.count
+        let echoEnd = echo == .none ? nil : endOfEcho(in: words, spoken: spoken) ?? (echo == .heard ? 0 : nil)
+        guard let first = ((echoEnd ?? 0) ..< words.count).first(where: { isWord(words[$0]) }) else {
+            return nil
         }
-        let isOneWord = words[own].filter(isWord).count == 1
-        return Finding(firstWord: offset + own.lowerBound, settle: isOneWord ? settleOneWord : echoEnd == nil ? settleWords : settleOverEcho)
+        let own = words[first...].filter(isWord)
+        if echo == .none || asksNothing(raw[(offset + first)...].joined(separator: " ")) {
+            return Finding(firstWord: offset + first, settle: own.count == 1 ? settleOneWord : settleWords)
+        }
+        // Words that are also in the answer may be the end of the echo, and one or two wrong words of it are common.
+        let new = own.filter { word in !spoken.contains { isSame($0, word) } }.count
+        guard new > (echo == .heard || echoEnd != nil ? 2 : 0) || (new > 0 && own.count > 2) else {
+            return nil
+        }
+        return Finding(firstWord: offset + first, settle: settleInDoubt)
+    }
+
+    /// What a text over an answer tells about the microphone. An empty text counts at the end of the answer.
+    static func learn(from heard: String, answer: String, before: Echo) -> Echo {
+        let words = tokens(heard.split(whereSeparator: \.isWhitespace)[...]).filter { !$0.isEmpty }
+        let spoken = tokens(answer.split(whereSeparator: \.isWhitespace)[...]).filter { !$0.isEmpty }
+        if words.isEmpty {
+            // In a short answer the recogniser can be too slow to write anything.
+            return before == .unknown && spoken.count > 9 ? .none : before
+        }
+        // The user can repeat a few words of the answer, but not many.
+        let isEcho = isPart(words, of: spoken) || (before != .none && endOfEcho(in: words, spoken: spoken) != nil)
+        return isEcho && words.count > (before == .none ? 4 : 2) ? .heard : before
     }
 
     /// True for "stop", "hold on a second" or "Hey Aternis": the user wants silence, or to ask in a moment.
@@ -67,8 +88,18 @@ enum OverheardSpeech {
         return rest.allSatisfy { hushWords.contains($0) || aroundHush.contains($0) } && (rest.isEmpty ? name != nil : rest.contains(where: hushWords.contains))
     }
 
-    private static func letters(_ word: Substring) -> String {
-        word.lowercased().filter { $0.isLetter || $0.isNumber }
+    /// The letters of every word. A number is "#", because the recogniser writes "5:30" or "five thirty". The other words of the same
+    /// number are empty, so every word keeps its index.
+    private static func tokens(_ words: ArraySlice<Substring>) -> [String] {
+        var isInNumber = false
+        return words.map { word in
+            let letters = word.lowercased().filter { $0.isLetter || $0.isNumber }
+            let isNumber = letters.contains(where: \.isNumber) || SpokenText.numberWords.contains(letters)
+            defer {
+                isInNumber = isNumber
+            }
+            return isNumber ? (isInNumber ? "" : "#") : letters
+        }
     }
 
     private static func isWord(_ word: String) -> Bool {

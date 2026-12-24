@@ -14,7 +14,7 @@ enum SpokenText {
 
     /// The words that the recogniser may write as a number: "one hundred and five dollars" as "$105". "and" is here because it stands
     /// inside numbers.
-    private static let numberWords = Set("""
+    static let numberWords = Set("""
         zero oh one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen \
         twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion and a point half quarter \
         first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth \
