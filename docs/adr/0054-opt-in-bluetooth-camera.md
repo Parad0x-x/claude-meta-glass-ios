@@ -17,4 +17,6 @@ Use medium H.265 at 15 fps for both pictures and clips, including while locked. 
 
 ## Consequences
 
+The caller sets the recording deadline. Even after cancellation the app waits up to two seconds for both stop acknowledgements. If one never arrives it repeats the stop request, discards the recording and surfaces a warning in Settings. A missing acknowledgement leaves the hardware state uncertain.
+
 Bluetooth has less bandwidth. Test the second start, audio recovery, a locked phone and readability on real glasses. Tailscale should suffice for the gateway, including on mobile data, which still needs a test. Switching off prevents new use and stops a capture. The SDK has no unconfigure call, so the next launch skips setup entirely.
