@@ -32,7 +32,8 @@ struct HomeView: View {
                 header
                 gatewayLine
                 armedLine
-                TalkSection(coordinator: coordinator, audio: audio, wakePhrase: composition.wakePhrase, voice: composition.voice)
+                TalkSection(coordinator: coordinator, audio: audio, wakePhrase: composition.wakePhrase, voice: composition.voice,
+                            ownership: composition.ownership)
                 audioCheck
             }
             .padding()
@@ -59,7 +60,10 @@ struct HomeView: View {
             }
             Task { await composition.followArmedSetting() }
         }
-        .sheet(isPresented: $showsSettings, onDismiss: { gatewayCheckCount += 1 }) {
+        .sheet(isPresented: $showsSettings, onDismiss: {
+            gatewayCheckCount += 1
+            composition.camera.cancelTest()
+        }) {
             SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice)
                 .environment(composition.camera)
                 .environment(composition.ownership)

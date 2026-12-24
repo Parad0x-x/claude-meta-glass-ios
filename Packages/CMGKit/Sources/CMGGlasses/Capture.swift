@@ -18,6 +18,7 @@ enum CaptureEvent: Sendable {
 final class Capture {
     private let session: DeviceSession
     private var camera: Camera?
+    private var hasStarted = false
     private var interruption: CameraFailure?
     private var tokens: [any AnyListenerToken] = []
     private let events = AsyncStream<CaptureEvent>.makeStream()
@@ -38,9 +39,12 @@ final class Capture {
         tokens.append(session.statePublisher.listen { sink.yield(.session($0)) })
         tokens.append(session.errorPublisher.listen { sink.yield(.error($0)) })
         try session.start()
+        hasStarted = true
         for await event in events.stream {
             try Task.checkCancellation()
-            if let interruption { throw interruption }
+            if case .error(let error) = event { throw error }
+            // The queue is closed now. An error in the rest of it says more: folding the glasses also loses the device.
+            if interruption != nil { continue }
             switch event {
             case .session(.started):
                 guard camera == nil else { continue }
@@ -68,8 +72,6 @@ final class Capture {
                 throw CameraFailure.failed
             case .stream(.stopping), .stream(.stopped):
                 throw CameraFailure.notConnected
-            case .error(let error):
-                throw error
             case .first(let elapsed, let image):
                 first(elapsed, image)
             case .finished(let result):
@@ -82,21 +84,19 @@ final class Capture {
         throw CancellationError()
     }
 
+    /// False when the glasses do not confirm within 5 seconds, the time Meta's sample waits. Call it again then (ADR 0058).
     func stop() async -> Bool {
         events.continuation.finish()
         camera?.stop()
         session.stop()
         for token in tokens { Task { await token.cancel() } }
+        // A session that never started has nothing to confirm.
+        guard hasStarted else { return true }
         // A cancelled task's sleep returns immediately. Finish teardown independently.
         return await Task { [camera, session] in
-            let deadline = ContinuousClock.now + .seconds(2)
+            let deadline = ContinuousClock.now + .seconds(5)
             while session.state != .stopped || (camera?.state ?? .stopped) != .stopped {
-                guard ContinuousClock.now < deadline else {
-                    // The SDK did not acknowledge shutdown. Reassert it and discard the result.
-                    if camera?.state != .stopped { camera?.stop() }
-                    if session.state != .stopped { session.stop() }
-                    return false
-                }
+                guard ContinuousClock.now < deadline else { return false }
                 try? await Task.sleep(for: .milliseconds(20))
             }
             return true

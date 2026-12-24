@@ -13,6 +13,7 @@ public final class MetaGlassesCamera: GlassesCamera {
     private var selector: AutoDeviceSelector?
     private var observers: [Task<Void, Never>] = []
     private var capture: Capture?
+    private var test: Task<(recording: CameraRecording, image: CGImage?), any Error>?
     private var permissionCheck = 0
     private var permissionError: String?
     private var allowed = false
@@ -101,7 +102,8 @@ public final class MetaGlassesCamera: GlassesCamera {
             if !allowed { capture?.interrupt(.permissionDenied) }
         } catch {
             guard permissionCheck == check else { return }
-            allowed = false
+            // A check that fails says nothing about the camera that is running now.
+            if capture == nil { allowed = false }
             permissionError = error.localizedDescription
         }
     }
@@ -142,7 +144,6 @@ public final class MetaGlassesCamera: GlassesCamera {
         do {
             let current = try Capture(selector: selector)
             capture = current
-            defer { capture = nil }
             var image: CGImage?
             let result: Result<CameraRecording, any Error>
             do {
@@ -154,12 +155,20 @@ public final class MetaGlassesCamera: GlassesCamera {
             } catch {
                 result = .failure(error)
             }
-            if !(await current.stop()) {
+            let stopped = await current.stop()
+            if stopped {
+                capture = nil
+            } else {
                 lastError = "The glasses did not confirm that recording stopped. Check the camera light."
-                throw CameraFailure.timeout
+                // Nothing new may start while the camera can still be on (ADR 0058).
+                Task {
+                    while !(await current.stop()) {}
+                    capture = nil
+                }
             }
             try Task.checkCancellation()
             let recording = try result.get()
+            guard stopped else { throw CameraFailure.timeout }
             guard isReady else { throw CameraFailure.permissionDenied }
             return (recording, image)
         } catch {
@@ -178,11 +187,17 @@ public final class MetaGlassesCamera: GlassesCamera {
         public let total: Duration
     }
 
+    /// Stops the test picture, for example when Settings closes.
+    public func cancelTest() {
+        test?.cancel()
+    }
+
     public func testPicture(ownership: AudioOwnership) async throws -> Picture {
         guard ownership.owner == nil, ownership.claim(.cameraCheck) else { throw CameraFailure.failed }
         defer { ownership.release(.cameraCheck) }
         let start = ContinuousClock.now
         let task = Task { try await take(.seconds(1), preview: true) }
+        test = task
         let timer = Task {
             try await Task.sleep(for: .seconds(16))
             task.cancel()

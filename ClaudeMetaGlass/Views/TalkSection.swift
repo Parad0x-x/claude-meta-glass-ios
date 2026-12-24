@@ -14,6 +14,8 @@ struct TalkSection: View {
     let wakePhrase: WakePhraseListener
     /// Tells if armed mode waits for the glasses. The wake phrase listener is off then (ADR 0044).
     let voice: VoiceSession
+    /// The camera test in Settings also keeps the audio for itself.
+    let ownership: AudioOwnership
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -81,10 +83,11 @@ struct TalkSection: View {
         .disabled(coordinator.state.ignoresTalkButton && !coordinator.isSendingRecording || isAudioCheckInUse)
     }
 
-    /// True while a test runs or the session changes (`audio.isBusy`), and also while the user holds the session.
+    /// True while a test runs or the session changes (`audio.isBusy`), while the user holds the session,
+    /// and during the camera test.
     /// A turn would end by releasing that session, and the audio check would still show it as held.
     private var isAudioCheckInUse: Bool {
-        audio.isBusy || audio.isSessionActive
+        audio.isBusy || audio.isSessionActive || ownership.owner == .cameraCheck
     }
 
     /// Tells why the audio check keeps the talk button off, or nil.
@@ -94,6 +97,9 @@ struct TalkSection: View {
         }
         if audio.isSessionActive {
             return "Turn off \"Keep the audio session active\" to talk."
+        }
+        if ownership.owner == .cameraCheck {
+            return "The camera test is running. Wait until it has finished."
         }
         return nil
     }

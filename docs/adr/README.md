@@ -65,3 +65,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0055](0055-allow-time-for-a-recording-to-upload.md) | Allow time for a recording to upload | Accepted |
 | [0056](0056-stop-a-look-before-ending-the-turn.md) | Stop a look before ending the turn | Accepted |
 | [0057](0057-a-press-stops-sending-a-recording.md) | A press stops sending a recording | Accepted |
+| [0058](0058-keep-stopping-a-camera-that-does-not-confirm.md) | Keep stopping a camera that does not confirm | Accepted |

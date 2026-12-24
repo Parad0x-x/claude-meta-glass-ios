@@ -30,9 +30,11 @@ struct CameraFrames: Sendable {
     // Only the Settings check needs a decoder. Empty flags make the callback synchronous.
     private func decode(_ buffer: CMSampleBuffer) -> CGImage? {
         guard let format = CMSampleBufferGetFormatDescription(buffer) else { return nil }
+        // Software decoding also works while the phone is locked. iOS takes the hardware decoder away then.
+        let software = [kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: false] as CFDictionary
         var decoder: VTDecompressionSession?
         guard VTDecompressionSessionCreate(
-            allocator: nil, formatDescription: format, decoderSpecification: nil,
+            allocator: nil, formatDescription: format, decoderSpecification: software,
             imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &decoder
         ) == 0, let decoder else { return nil }
         defer { VTDecompressionSessionInvalidate(decoder) }

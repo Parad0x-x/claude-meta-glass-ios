@@ -55,7 +55,6 @@ struct CameraSection: View {
         .onChange(of: camera.enabled) { _, enabled in
             if !enabled { clear() }
         }
-        .onDisappear { clear() }
     }
 
     private func clear() {
