@@ -2,6 +2,7 @@
 
 - Date: 2026-12-23
 - Status: Accepted
+- Changed by [0051](0051-wait-for-the-rest-of-the-question.md): words from before a change of the microphone are kept
 
 ## Context
 

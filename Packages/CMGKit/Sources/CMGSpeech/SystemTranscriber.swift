@@ -23,11 +23,15 @@ enum TranscriberError: Error, Equatable, CustomStringConvertible {
 /// as the cues: the glasses microphone over Bluetooth HFP (ADR 0024). The recognition runs on the phone when the
 /// language allows it. The end-of-speech timers are not here: the coordinator runs them (ADR 0020).
 ///
-/// One recognition runs at a time. The coordinator ends it with `cancel()`.
+/// One recognition runs at a time. The coordinator ends the question with `cancel()`. A recognition that ends before that, for
+/// example at the one minute limit of Apple's server, is replaced by a new one, and the words of both are joined. So the stream
+/// only sends partial texts (ADR 0051).
 @MainActor
 public final class SystemTranscriber: Transcriber {
     /// The parts of the recognition that runs.
     private struct Recognition {
+        let id: Int
+        let startedAt: ContinuousClock.Instant
         /// Kept while the recognition runs, as in Apple's sample.
         let recognizer: SFSpeechRecognizer
         let request: SFSpeechAudioBufferRecognitionRequest
@@ -39,6 +43,9 @@ public final class SystemTranscriber: Transcriber {
 
     private let engine: AudioEngineController
     private var recognition: Recognition?
+    private var lastID = 0
+    /// The text of the question, also from the recognitions before the one that runs. The recogniser's queue writes it.
+    private var transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
     /// Waits for a recogniser or a microphone that is not ready yet. `cancel()` stops it.
     private var waitForStart: Task<Void, Never>?
 
@@ -50,6 +57,7 @@ public final class SystemTranscriber: Transcriber {
     public func transcribe(locale: String) -> AsyncThrowingStream<TranscriptUpdate, any Error> {
         // One recognition at a time: a new one ends the old one.
         cancel()
+        transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
         let (stream, continuation) = AsyncThrowingStream<TranscriptUpdate, any Error>.makeStream()
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else {
             continuation.finish(throwing: TranscriberError.recognizerUnavailable(locale: locale))
@@ -72,7 +80,11 @@ public final class SystemTranscriber: Transcriber {
     static let availabilityChecks = 8
     static let availabilityInterval = Duration.milliseconds(250)
 
+    /// A recognition that ends sooner would end at once again.
+    static let failsAtOnce = Duration.seconds(1)
+
     /// Starts as soon as the recogniser and the microphone are ready. The stream fails when they are not after the last check.
+    /// With words already heard it only ends, and those words are the question.
     private func startSoon(
         _ recognizer: SFSpeechRecognizer,
         locale: String,
@@ -99,7 +111,7 @@ public final class SystemTranscriber: Transcriber {
                 }
             }
             self?.waitForStart = nil
-            continuation.finish(throwing: failure)
+            continuation.finish(throwing: self?.hasWords == true ? nil : failure)
         }
     }
 
@@ -115,9 +127,18 @@ public final class SystemTranscriber: Transcriber {
         // On the phone, the speech stays on the phone and needs no network.
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
 
+        lastID += 1
+        let id = lastID
         // The same order as Apple's sample: the task first, then the audio.
         let isOver = OSAllocatedUnfairLock(initialState: false)
-        let task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(sendingTo: continuation, until: isOver))
+        let task = recognizer.recognitionTask(
+            with: request,
+            resultHandler: Self.resultHandler(joining: transcript, sendingTo: continuation, until: isOver) { [weak self] error in
+                Task { @MainActor in
+                    self?.recognitionEnded(id: id, locale: locale, error: error)
+                }
+            }
+        )
         do {
             try engine.startInputTap(Self.appendingBuffers(to: RequestBox(request: request)), onLost: { [weak self] in
                 self?.startAgainAfterLostTap(locale: locale)
@@ -128,21 +149,59 @@ public final class SystemTranscriber: Transcriber {
             task.cancel()
             throw error
         }
-        recognition = Recognition(recognizer: recognizer, request: request, task: task, continuation: continuation, isOver: isOver)
+        recognition = Recognition(
+            id: id,
+            startedAt: .now,
+            recognizer: recognizer,
+            request: request,
+            task: task,
+            continuation: continuation,
+            isOver: isOver
+        )
+    }
+
+    private var hasWords: Bool {
+        transcript.withLock { !$0.text.isEmpty }
+    }
+
+    /// The recogniser ended by itself, with a final text or an error. The user may only pause, so a new recognition goes on. The
+    /// timers of the coordinator still end the question, also when every new recognition fails at once.
+    private func recognitionEnded(id: Int, locale: String, error: (any Error)?) {
+        guard let old = recognition, old.id == id else {
+            // `cancel()` or a new recognition came first.
+            return
+        }
+        guard hasWords else {
+            old.continuation.finish(throwing: error.flatMap { recognitionFailure(for: $0) })
+            return
+        }
+        replace(old)
+        if old.startedAt.duration(to: .now) >= Self.failsAtOnce,
+           (try? start(old.recognizer, locale: locale, sendingTo: old.continuation)) != nil {
+            return
+        }
+        startSoon(old.recognizer, locale: locale, sendingTo: old.continuation)
     }
 
     /// The microphone changed during the question, for example from the phone to the glasses, and the engine was built again.
     /// Another microphone has another audio format, so a new request takes over the same stream (ADR 0042).
-    // ponytail: words said before the change are lost. Put them in front of the new text if that happens in practice.
     private func startAgainAfterLostTap(locale: String) {
         guard let old = recognition else {
             return
         }
+        replace(old)
+        startSoon(old.recognizer, locale: locale, sendingTo: old.continuation)
+    }
+
+    /// Ends the recognition and keeps the stream and the words for the next one.
+    private func replace(_ old: Recognition) {
         recognition = nil
+        // A cancelled task still sends an empty final text and an error. They must not reach the stream.
         old.isOver.withLock { $0 = true }
+        engine.stopInputTap()
         old.request.endAudio()
         old.task.cancel()
-        startSoon(old.recognizer, locale: locale, sendingTo: old.continuation)
+        transcript.withLock { $0.recogniserStartedAgain() }
     }
 
     public func cancel() {
@@ -168,32 +227,29 @@ public final class SystemTranscriber: Transcriber {
     }
 
     /// Made outside the main actor on purpose. iOS calls the handler on `recognizer.queue`, and the handler
-    /// reads the result there. Only the text and `isFinal`, which are Sendable, go into the stream.
+    /// reads the result there. Only the text and the error, which are Sendable, leave it.
+    ///
+    /// - Parameter onEnd: Called once, when the recognition ended by itself.
     private nonisolated static func resultHandler(
+        joining transcript: OSAllocatedUnfairLock<TranscriptJoiner>,
         sendingTo continuation: AsyncThrowingStream<TranscriptUpdate, any Error>.Continuation,
-        until isOver: OSAllocatedUnfairLock<Bool>
+        until isOver: OSAllocatedUnfairLock<Bool>,
+        onEnd: @escaping @Sendable ((any Error)?) -> Void
     ) -> @Sendable (SFSpeechRecognitionResult?, (any Error)?) -> Void {
         { result, error in
             guard !isOver.withLock({ $0 }) else {
                 return
             }
+            let isFinal = result?.isFinal == true
             if let result {
                 let text = result.bestTranscription.formattedString
-                if result.isFinal {
-                    continuation.yield(.final(text))
-                    continuation.finish()
-                    return
-                }
-                continuation.yield(.partial(text))
+                // On the phone, a result with metadata closes the words before a pause. Apple does not document it (ADR 0051).
+                let endsPart = isFinal || result.speechRecognitionMetadata != nil
+                continuation.yield(.partial(transcript.withLock { $0.add(text, endsPart: endsPart, at: .now) }))
             }
-            guard let error else {
-                return
-            }
-            // After `cancel()` or after the final text, the stream has finished, so this changes nothing.
-            if let failure = recognitionFailure(for: error) {
-                continuation.finish(throwing: failure)
-            } else {
-                continuation.finish()
+            if isFinal || error != nil {
+                isOver.withLock { $0 = true }
+                onEnd(error)
             }
         }
     }

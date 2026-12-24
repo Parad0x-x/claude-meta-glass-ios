@@ -2,6 +2,7 @@
 
 - Date: 2026-12-05
 - Status: Accepted
+- Changed by [0051](0051-wait-for-the-rest-of-the-question.md): the silence wait is 2.2 s, or longer. The row and its target of 1.8 s stay: they never counted the wait
 
 ## Context
 
