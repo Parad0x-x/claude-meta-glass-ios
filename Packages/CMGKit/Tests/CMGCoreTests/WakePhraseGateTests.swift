@@ -2,8 +2,8 @@ import CMGCore
 import Foundation
 import Testing
 
-/// When the app listens for "Hey Aternis" around an answer that plays with the voice of the gateway (ADRs 0044 and 0046).
-/// The answer comes out of the glasses next to their microphone, so the listener must be off until the turn has ended.
+/// When the app listens for "Hey Aternis" around an answer that plays with the voice of the gateway (ADRs 0044, 0046 and 0049).
+/// The listener and the transcriber of the question share one microphone tap, so they must never listen together.
 // The time limit turns a test that waits forever into a failure.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
@@ -22,6 +22,7 @@ struct WakePhraseGateTests {
     private let transcriber: FakeTranscriber
     private let speaker: FakeSpeaker
     private let gateway: FakeGateway
+    private let cues: FakeCues
     private let clock = TestClock()
     private let voice: VoiceSession
     private let coordinator: TurnCoordinator
@@ -64,11 +65,12 @@ struct WakePhraseGateTests {
         transcriber = FakeTranscriber(log: log)
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
+        cues = FakeCues(log: log)
         voice = VoiceSession(
             session: session, engine: FakeEngine(log: log), microphone: microphone, ownership: AudioOwnership(), clock: clock)
         coordinator = TurnCoordinator(
             voice: voice,
-            cues: FakeCues(log: log),
+            cues: cues,
             microphone: microphone,
             speech: FakeSpeechPermission(log: log),
             transcriber: transcriber,
@@ -80,6 +82,10 @@ struct WakePhraseGateTests {
             sessionID: "session-1"
         )
         followWakePhrase(listener, voice: voice, coordinator: coordinator)
+        // The transcriber takes the tap right after the start cue. A listener that stops later would take it away again.
+        cues.onPlay = { [listener] cue in
+            #expect(cue != .start || !listener.isListening)
+        }
     }
 
     private func arm() async {
@@ -88,68 +94,128 @@ struct WakePhraseGateTests {
     }
 
     /// Says the phrase and a question, and returns while the sound of the answer plays.
-    private func askUntilTheAnswerPlays() async -> Gate {
+    private func askUntilTheAnswerPlays(_ answer: String = "Paris is in France.") async -> Gate {
         let sound = Gate()
         speaker.finishGate = sound
         listener.hearPhrase()
         await waitUntil { transcriber.isTranscribing }
-        transcriber.send(.final("Who are you?"))
+        transcriber.send(.final("A question"))
         await waitUntil { coordinator.state == .thinking }
-        gateway.send(.delta("I am Aternis."))
-        gateway.send(.audio(AnswerAudio(text: "I am Aternis.", pcm: Data(count: 4))))
+        #expect(!listener.isListening)
+        gateway.send(.delta(answer))
+        gateway.send(.audio(AnswerAudio(text: answer, pcm: Data(count: 4))))
         gateway.send(.done(TurnSummary(stopReason: "end_turn", firstTokenMilliseconds: 300, totalMilliseconds: 900)))
         gateway.finish()
-        await waitUntil { sound.isWaiting }
+        await waitUntil { sound.isWaiting && listener.isListening }
         #expect(coordinator.state == .speaking)
         return sound
     }
 
+    private func waitForTheNextQuestion() async {
+        await waitUntil { coordinator.state == .listening && transcriber.isTranscribing && clock.sleeperCount == 1 }
+    }
+
     /// The user says nothing after the answer, so the turn ends.
     private func sayNothing() async {
-        await waitUntil { coordinator.state == .listening && transcriber.isTranscribing && clock.sleeperCount == 1 }
+        await waitForTheNextQuestion()
         #expect(!listener.isListening)
         clock.advance(by: .seconds(6))
         await waitUntil { coordinator.state == .idle }
     }
 
-    @Test func itIsOffWhileTheAnswerPlaysAndListensAgainAfterTheTurn() async {
+    @Test func itListensWhileTheAnswerPlaysAndAfterTheTurnButNotDuringAQuestion() async {
         await arm()
         let sound = await askUntilTheAnswerPlays()
-        await settle()
-        #expect(!listener.isListening)
 
         sound.open()
         await sayNothing()
 
         await waitUntil { listener.isListening }
-        // Once for armed mode and once after the turn, and never in between.
-        #expect(listener.starts == 2)
+        // Once for armed mode, once for the answer and once after the turn.
+        #expect(listener.starts == 3)
     }
 
-    @Test func aPressDuringTheAnswerLeavesItOffUntilTheTurnEnds() async {
+    @Test func aPressDuringTheAnswerTurnsItOffUntilTheTurnEnds() async {
         await arm()
         _ = await askUntilTheAnswerPlays()
 
         coordinator.trigger(from: .button)
 
-        await waitUntil { coordinator.state == .listening && transcriber.isTranscribing }
+        await waitForTheNextQuestion()
         await settle()
-        #expect(listener.starts == 1)
+        #expect(listener.starts == 2)
         await sayNothing()
         await waitUntil { listener.isListening }
+        #expect(listener.starts == 3)
+    }
+
+    @Test func thePhraseStopsTheAnswerAndTheAppListensAsAfterThePhraseInIdle() async {
+        await arm()
+        listener.hearPhrase()
+        await waitForTheNextQuestion()
+        let stepsInIdle = Array(log.entries.suffix(2))
+        coordinator.trigger(from: .button)
+        await waitUntil { coordinator.state == .idle && listener.isListening }
+        _ = await askUntilTheAnswerPlays()
+
+        listener.hearPhrase()
+
+        await waitForTheNextQuestion()
+        // A question said in the same breath loses the same words as in idle.
+        #expect(stepsInIdle == ["cue(start)", "transcribe(en-US)"])
+        #expect(log.entries.suffix(4) == ["speaker.wait", "speaker.stop"] + stepsInIdle)
+        #expect(coordinator.transcript.isEmpty)
+        transcriber.send(.final("What about Paris?"))
+        await waitUntil { gateway.requests.last?.text == "What about Paris?" }
+    }
+
+    /// The microphone of the glasses can hear the answer, and nobody can tell that voice from the one of the user.
+    @Test func anAnswerThatSaysTheNameDoesNotStopItselfAndItListensAgain() async {
+        await arm()
+        let sound = await askUntilTheAnswerPlays("I am Aternis.")
+
+        listener.hearPhrase()
+
+        await waitUntil { listener.isListening }
+        #expect(coordinator.lastTrigger == TriggerRecord(kind: .wakePhrase, result: .ignoredCommand))
+        #expect(coordinator.state == .speaking)
+        #expect(!log.entries.contains("speaker.stop"))
+        #expect(listener.starts == 3)
+        sound.open()
+        await sayNothing()
+        await waitUntil { listener.isListening }
+    }
+
+    @Test func thePhraseAtTheEndOfTheAnswerDoesNotStopTheNextQuestion() async {
+        await arm()
+        let sound = await askUntilTheAnswerPlays()
+
+        // Both arrive at the same time, so the phrase can find the end of the answer or the next question.
+        sound.open()
+        listener.hearPhrase()
+
+        await waitForTheNextQuestion()
+        await settle()
+        #expect(coordinator.state == .listening)
+        #expect(log.entries.filter { $0 == "transcribe(en-US)" }.count == 2)
         #expect(listener.starts == 2)
     }
 
     /// The end of the turn releases the session, so that the music plays on, and armed mode takes it again.
-    @Test func withMusicItListensAgainOnlyWhenArmedModeHasTheAudioBack() async {
+    @Test(arguments: [false, true])
+    func withMusicItListensAgainOnlyWhenArmedModeHasTheAudioBack(isInterrupted: Bool) async {
         session.otherAudioPlays = true
         await arm()
         let sound = await askUntilTheAnswerPlays()
         let release = Gate(), takeAgain = Gate()
         session.deactivationGate = release
         session.activationGate = takeAgain
-        sound.open()
-        await waitUntil { coordinator.state == .listening && transcriber.isTranscribing && clock.sleeperCount == 1 }
+        if isInterrupted {
+            listener.hearPhrase()
+        } else {
+            sound.open()
+        }
+        await waitForTheNextQuestion()
         clock.advance(by: .seconds(6))
         await waitUntil { release.isWaiting }
         await settle()
@@ -165,11 +231,16 @@ struct WakePhraseGateTests {
         takeAgain.open()
         await waitUntil { listener.isListening }
         #expect(voice.armedState == .armed)
-        #expect(log.entries.last { $0.hasPrefix("activate") } == "activate(default, mixed)")
-        #expect(listener.starts == 2)
+        // The music paused once and plays on once.
+        #expect(log.entries.filter { $0.hasPrefix("activate") || $0 == "deactivate" } == [
+            "activate(default, mixed)", "activate(default, exclusive)", "deactivate", "activate(default, mixed)",
+        ])
+        #expect(listener.starts == 3)
     }
 
-    @Test func aCallDuringTheAnswerKeepsItOffUntilTheCallEnds() async {
+    /// Also when somebody says the phrase just as the call comes in.
+    @Test(arguments: [false, true])
+    func aCallDuringTheAnswerKeepsItOffUntilTheCallEnds(isPhraseHeard: Bool) async {
         let events = Task { await coordinator.observeAudioSession() }
         defer {
             events.cancel()
@@ -178,6 +249,9 @@ struct WakePhraseGateTests {
         _ = await askUntilTheAnswerPlays()
 
         session.send(.interruptionBegan)
+        if isPhraseHeard {
+            listener.hearPhrase()
+        }
         await waitUntil { coordinator.state == .idle }
         await settle()
         #expect(voice.armedState == .paused)
@@ -185,7 +259,7 @@ struct WakePhraseGateTests {
 
         session.send(.interruptionEnded(shouldResume: true))
         await waitUntil { listener.isListening }
-        #expect(listener.starts == 2)
+        #expect(listener.starts == 3)
     }
 
     @Test func glassesFoldedDuringTheAnswerKeepItOffUntilTheyAreBack() async {
@@ -205,6 +279,6 @@ struct WakePhraseGateTests {
         session.routeAfterActivation = Self.glassesRoute
         session.send(.routeChanged(Self.glassesRoute, reason: .newDeviceAvailable))
         await waitUntil { listener.isListening }
-        #expect(listener.starts == 2)
+        #expect(listener.starts == 3)
     }
 }

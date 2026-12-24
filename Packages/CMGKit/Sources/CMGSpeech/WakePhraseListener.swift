@@ -9,8 +9,8 @@ import Speech
 ///
 /// It feeds the input tap of the shared engine to Apple's speech recogniser, on the phone when the language allows it.
 /// When it hears the phrase it stops first, so the tap is free for the turn's own `SystemTranscriber`.
-/// The app starts it again when the turn has ended. A recognition is restarted in the first pause after `segment`, and after it ends,
-/// so the text stays short and no time limit of the recogniser is reached.
+/// The app starts it again while the answer is spoken and when the turn has ended. A recognition is restarted in the first
+/// pause after `segment`, and after it ends, so the text stays short and no time limit of the recogniser is reached.
 @MainActor
 @Observable
 public final class WakePhraseListener: TriggerSource {
