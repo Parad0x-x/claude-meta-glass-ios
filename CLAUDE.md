@@ -41,7 +41,7 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 360 of 519, in seconds. Run it after every change (ADR 0048):
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 362 of 521, in seconds. Run it after every change (ADR 0048):
 
 ```
 wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh
