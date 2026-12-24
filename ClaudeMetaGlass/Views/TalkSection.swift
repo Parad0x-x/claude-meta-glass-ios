@@ -172,8 +172,8 @@ private extension TurnState {
         switch self {
         case .idle: "Talk"
         case .listening: "Stop"
-        // The capturing state comes in Milestone 6. A press does nothing there either.
-        case .thinking, .capturing: "Thinking…"
+        case .thinking: "Thinking…"
+        case .capturing: "Stop recording"
         case .speaking: "Interrupt"
         }
     }
@@ -181,14 +181,14 @@ private extension TurnState {
     var talkIcon: String {
         switch self {
         case .idle: "mic.fill"
-        case .listening: "stop.fill"
-        case .thinking, .capturing: "ellipsis"
+        case .listening, .capturing: "stop.fill"
+        case .thinking: "ellipsis"
         case .speaking: "hand.raised.fill"
         }
     }
 
     /// True in the states where the coordinator ignores the trigger.
     var ignoresTalkButton: Bool {
-        self == .thinking || self == .capturing
+        self == .thinking
     }
 }

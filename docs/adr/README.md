@@ -62,3 +62,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0052](0052-talk-over-the-answer.md) | Words over the answer are the next question, and "sleep" ends the conversation | Accepted |
 | [0053](0053-the-gateway-decides-when-to-look.md) | The gateway decides when the app looks through the glasses camera | Accepted |
 | [0055](0055-allow-time-for-a-recording-to-upload.md) | Allow time for a recording to upload | Accepted |
+| [0056](0056-stop-a-look-before-ending-the-turn.md) | Stop a look before ending the turn | Accepted |

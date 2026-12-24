@@ -9,7 +9,7 @@ public enum TurnState: String, Sendable, CaseIterable {
     case listening
     /// The question is sent. The app waits for the first sentence of the answer.
     case thinking
-    /// Claude asked for a photo. The app takes it with the glasses camera (Milestone 6).
+    /// The glasses camera is recording a photo or clip. A press cancels it (ADR 0056).
     case capturing
     /// The app speaks the answer in the glasses.
     case speaking

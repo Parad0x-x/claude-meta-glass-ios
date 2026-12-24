@@ -18,6 +18,7 @@ public func followWakePhrase(
     coordinator.willStartQuestion = {
         listener.stop()
     }
+    coordinator.willStartCapture = { listener.stop() }
     func followState() {
         let isArmed = voice.armedState == .armed
         let needsPhrase = coordinator.state == .idle || (coordinator.state == .speaking && !interruptsByTalking())

@@ -61,6 +61,20 @@ struct TurnCoordinatorAnswerAudioTests {
         .audio(AnswerAudio(text: text, pcm: Data(count: bytes)))
     }
 
+    @Test func withoutACameraAnUnexpectedLookIsInvalid() async {
+        await ask()
+        #expect(gateway.requests.first?.camera == nil)
+        gateway.send(.look(LookRequest(kind: .photo, duration: .seconds(1))))
+        finishTheAnswer()
+        await waitUntil { coordinator.state == .idle }
+        guard case let .gateway(error) = coordinator.failure else {
+            Issue.record("Expected a gateway failure.")
+            return
+        }
+        #expect(error.code == .invalidResponse)
+        #expect(gateway.requests.count == 1)
+    }
+
     @Test func theRequestAsksForSoundOnlyWhenTheSettingIsOn() async {
         await ask()
         finishTheAnswer()

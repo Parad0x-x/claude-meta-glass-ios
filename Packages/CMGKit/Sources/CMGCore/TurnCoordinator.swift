@@ -74,6 +74,8 @@ public final class TurnCoordinator {
     /// Called just before the app listens to a question, the first one or a follow-up. The wake phrase listener gives the
     /// microphone tap back here.
     @ObservationIgnored public var willStartQuestion: (@MainActor () -> Void)?
+    /// Stops the wake listener before the camera starts, without waiting for state observation.
+    @ObservationIgnored var willStartCapture: (@MainActor () -> Void)?
     /// The system text of the last recogniser failure, spoken or not, for the Home screen.
     public private(set) var lastTranscriberError: String?
 
@@ -84,6 +86,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let transcriber: any Transcriber
     @ObservationIgnored private let speaker: any Speaker
     @ObservationIgnored private let gateway: any GatewayClient
+    @ObservationIgnored private let camera: (any GlassesCamera)?
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
     @ObservationIgnored private let wantsAnswerAudio: @MainActor () -> Bool
@@ -115,6 +118,7 @@ public final class TurnCoordinator {
     ///
     /// - Parameters:
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
+    ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway.
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
@@ -129,6 +133,7 @@ public final class TurnCoordinator {
         transcriber: any Transcriber,
         speaker: any Speaker,
         gateway: any GatewayClient,
+        camera: (any GlassesCamera)? = nil,
         clock: any TurnClock,
         locale: @escaping @MainActor () -> String,
         wantsAnswerAudio: @escaping @MainActor () -> Bool = { false },
@@ -142,6 +147,7 @@ public final class TurnCoordinator {
         self.transcriber = transcriber
         self.speaker = speaker
         self.gateway = gateway
+        self.camera = camera
         self.clock = clock
         currentLocale = locale
         self.wantsAnswerAudio = wantsAnswerAudio
@@ -155,7 +161,7 @@ public final class TurnCoordinator {
     /// The talk button, and every other trigger.
     ///
     /// - Idle: starts a turn, unless the audio check uses the audio (ADR 0033).
-    /// - Listening: cancels the turn.
+    /// - Listening or capturing: cancels the turn. A stopped recording is discarded.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
     /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
@@ -198,8 +204,9 @@ public final class TurnCoordinator {
                 return .audioInUse
             }
             startTurn()
-        case .listening:
-            // A failure sentence may play while the state is listening.
+        case .listening, .capturing:
+            // A failure sentence may play while the state is listening. During capture the same
+            // cancellation waits for the camera to stop before the session is released.
             speaker.stopNow()
             // The turn task cleans up and goes back to idle.
             turnTask?.cancel()
@@ -211,7 +218,7 @@ public final class TurnCoordinator {
             // starts the next question. After a failure the answer task has ended already: the press
             // only stops the error sentence, and the turn ends.
             answerTask?.cancel()
-        case .thinking, .capturing:
+        case .thinking:
             // The table has no row for a trigger while thinking (ADR 0032).
             return .ignoredWhileThinking
         }
@@ -392,12 +399,13 @@ public final class TurnCoordinator {
                 sessionID: sessionID,
                 text: text,
                 locale: locale,
-                audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil
+                audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil,
+                camera: camera?.isReady == true
             ))
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
             // stay, because the next question starts new ones. An answer stopped before its first sound
             // was not heard, so the times of the last answer that was heard stay (ADR 0030).
-            if failure == nil, state == .speaking, timings?.firstSound != nil {
+            if failure == nil, timings?.firstSound != nil {
                 lastAnswerTimings = timings
             }
             guard !Task.isCancelled else {
@@ -437,7 +445,7 @@ public final class TurnCoordinator {
         let task = Task { [events = gateway.startTurn(request)] in
             // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
             await voice.beginAnswer()
-            return await readAnswer(from: events, asSound: request.audio != nil)
+            return await readAnswer(from: events, for: request)
         }
         answerTask = task
         defer {
@@ -453,13 +461,14 @@ public final class TurnCoordinator {
     /// Reads the answer stream. Each sentence goes to the speaker as soon as it is complete, and the
     /// first one moves the state to speaking. After `done` it waits until the speaker has finished.
     ///
-    /// With `asSound`, the speaker gets the `audio` events instead, and the text is only shown. An older gateway sends no
+    /// With `request.audio`, the speaker gets the `audio` events instead, and the text is only shown. An older gateway sends no
     /// `audio` event at all. Then `done` sends the whole text to the speaker (ADR 0046).
     /// Returns why the answer failed, or nil when it was spoken to the end or the task was cancelled.
     private func readAnswer(
         from events: AsyncThrowingStream<TurnEvent, any Error>,
-        asSound: Bool
+        for request: TurnRequest
     ) async -> TurnFailure? {
+        var look: LookRequest?
         var chunker = SentenceChunker()
         /// The sentences that wait for their sound.
         var unspoken: [String] = []
@@ -480,7 +489,7 @@ public final class TurnCoordinator {
                     }
                     answer += text
                     let sentences = chunker.append(text)
-                    if asSound {
+                    if request.audio != nil {
                         unspoken += sentences
                     } else {
                         speakAnswer(sentences)
@@ -489,9 +498,16 @@ public final class TurnCoordinator {
                     hasSound = true
                     state = .speaking
                     speaker.enqueue(audio)
-                case .look:
-                    return .gateway(GatewayError(code: .invalidResponse, message: "The camera was not offered."))
+                case let .look(wanted):
+                    // Only the first request can offer the camera. A second look never starts another recording.
+                    guard request.camera == true, look == nil else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected camera request."))
+                    }
+                    look = wanted
                 case let .done(summary):
+                    guard (summary.stopReason == "look") == (look != nil) else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "The look and stop reason disagree."))
+                    }
                     isConversationOver = summary.endsConversation
                     if !hasSound {
                         speakAnswer(unspoken + chunker.finish())
@@ -500,7 +516,24 @@ public final class TurnCoordinator {
                     if state == .speaking {
                         await speaker.waitUntilFinished()
                     }
-                    return nil
+                    // A press or words just before the notice ended start a new question instead.
+                    guard let look, !Task.isCancelled, overAnswer?.hasWords != true else {
+                        return nil
+                    }
+                    listenOverAnswer(false)
+                    willStartCapture?()
+                    state = .capturing
+                    let result = await record(for: look.duration)
+                    guard !Task.isCancelled else { return nil }
+
+                    // Same answer task, music pause and first sound. Only the new text can echo now.
+                    answer = ""
+                    state = .thinking
+                    let next = TurnRequest(
+                        sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio,
+                        media: TurnMedia(kind: look.kind, result: result)
+                    )
+                    return await readAnswer(from: gateway.startTurn(next), for: next)
                 case let .failed(error):
                     return .gateway(error)
                 }
@@ -520,6 +553,33 @@ public final class TurnCoordinator {
         }
         // A complete answer ends with `done`. Without it the answer was cut, and that must not look like success.
         return .gateway(GatewayError(code: .invalidResponse, message: "The answer stream ended without done."))
+    }
+
+    /// A task group waits for both children to finish, so even a timeout waits for the camera to switch off.
+    private func record(for duration: Duration) async -> Result<CameraRecording, CameraFailure> {
+        do {
+            return try await withThrowingTaskGroup(of: CameraRecording.self) { group in
+                group.addTask { [self] in
+                    try await self.startCamera(for: duration)
+                }
+                group.addTask { [clock] in
+                    try await clock.sleep(for: duration + .seconds(15))
+                    throw CameraFailure.timeout
+                }
+                defer { group.cancelAll() }
+                guard let recording = try await group.next() else { throw CameraFailure.failed }
+                return .success(recording)
+            }
+        } catch {
+            return .failure(error as? CameraFailure ?? .failed)
+        }
+    }
+
+    private func startCamera(for duration: Duration) async throws -> CameraRecording {
+        try Task.checkCancellation()
+        // The setting or the permission may have changed during the notice.
+        guard let camera, camera.isReady else { throw CameraFailure.failed }
+        return try await camera.record(for: duration)
     }
 
     /// Queues the sentences of the answer. The first one moves the state from thinking to speaking.
@@ -701,7 +761,7 @@ public final class TurnCoordinator {
         sessionStop = reason
         // The voice stops first, also an error sentence.
         speaker.stopNow()
-        // This cancels the transcriber, the answer stream and a cue that plays.
+        // This cancels the transcriber, the answer stream, a recording or a cue that plays.
         turnTask.cancel()
     }
 
