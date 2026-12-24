@@ -12,6 +12,8 @@ struct SpokenTextTests {
         // Articles, prepositions, conjunctions, verbs.
         "open the", "send it to", "remind me about", "it is between", "I went there because", "coffee or", "and", "the status is",
         "the people who are", "the thing that would",
+        // The name of the project is still to come.
+        "What's the status of", "What is the current state of", "Give me a status report on", "what's the latest on",
         // Fillers, and words used as fillers.
         "um", "I need the, uh", "it was like", "so", "okay so", "I mean", "you know", "and then",
         // Punctuation of a list or a break.

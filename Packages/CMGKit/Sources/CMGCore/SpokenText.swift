@@ -19,7 +19,7 @@ enum SpokenText {
         // Articles and owners.
         "a", "an", "the", "my", "your", "our", "their", "its", "every",
         // Prepositions and conjunctions. "on", "off", "in", "out", "up" and "that" are not here: they often end a request.
-        "to", "into", "onto", "between", "during", "without", "until", "via", "per", "against", "among", "by", "as", "than",
+        "to", "into", "onto", "between", "during", "without", "until", "via", "per", "against", "among", "by", "as", "than", "of",
         "and", "or", "but", "because", "although", "unless", "whether", "if", "so",
         // Fillers.
         "um", "umm", "uh", "uhh", "uhm", "er", "erm", "hm", "hmm", "basically",
@@ -28,6 +28,8 @@ enum SpokenText {
         "i want", "i wanted", "i need", "i needed", "i mean", "i think", "i guess", "i just", "we want", "we need", "you know",
         "let me", "and then",
     ]
+    /// A name must follow, also in a question: "what's the latest on".
+    private static let openRequests: Set<String> = ["report on", "update on", "status on", "latest on", "progress on"]
     private static let wholePhrases: Set<String> = ["think so", "hope so", "guess so", "or so", "why so", "do so", "said so"]
     /// "I'm", "it's", "we've": more must come. "don't" and "o'clock" are not here.
     private static let openEndings = ["'m", "'re", "'s", "'ve", "'ll", "'d"]
@@ -38,7 +40,7 @@ enum SpokenText {
     ]
     private static let pronouns: Set<String> = ["i", "you", "he", "she", "it", "we", "they", "there"]
     /// They can end a question: "what are you waiting for".
-    private static let prepositions: Set<String> = ["about", "at", "for", "from", "like", "of", "with"]
+    private static let prepositions: Set<String> = ["about", "at", "for", "from", "like", "with"]
     private static let questionWords: Set<String> = ["what", "who", "where", "which", "how", "why", "when"]
 
     /// True when the user probably wants to say more: the text stops in the middle of a sentence. It looks at the last words only.
@@ -60,7 +62,7 @@ enum SpokenText {
         if verbs.contains(last) {
             return !pronouns.contains(previous)
         }
-        if openWords.contains(last) || openEndings.contains(where: last.hasSuffix) {
+        if openWords.contains(last) || openRequests.contains(phrase) || openEndings.contains(where: last.hasSuffix) {
             return !wholePhrases.contains(phrase)
         }
         // The second word counts too: "Hey, what's the weather like".
