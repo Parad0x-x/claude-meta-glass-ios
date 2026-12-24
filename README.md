@@ -14,7 +14,7 @@ Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 
 
 Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The owner ran the hardware check and reported on 19 December 2026 that the results are good (see "Hardware results"). The answer times are not measured yet: they are the first steps of the Milestone 4 check.
 
-Milestone 4 (hands-free trigger and background): the code is done and has unit tests. An App Intent starts a question from the Action Button, a Shortcut or Siri. A tap on the glasses may do the same. With armed mode (a switch in Settings), this works while the phone is locked. The hardware check is open: see "Milestone 4 hardware check". After the check, the next step is Milestone 5 (the glasses toolkit and the first photo).
+Milestone 4 (hands-free trigger and background): the code is done and has unit tests. An App Intent starts a question from the Action Button, a Shortcut or Siri. A tap on the glasses may do the same. With armed mode (a switch in Settings), this works while the phone is locked. Armed mode listens only through the Meta glasses, not through AirPods or another headset ([ADR 0050](docs/adr/0050-only-the-meta-glasses-arm-the-app.md)). The hardware check is open: see "Milestone 4 hardware check". After the check, the next step is Milestone 5 (the glasses toolkit and the first photo).
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
@@ -138,7 +138,7 @@ claude-meta-glass-ios/
 │   ├── Assets.xcassets
 │   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
-│                            SettingsView (address, token, language, PC voice, armed mode), AudioCheckSection; later DebugView
+│                            SettingsView (address, token, language, PC voice, glasses, armed mode), AudioCheckSection; later DebugView
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
@@ -326,6 +326,9 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 6. Open Settings in the app and turn on "Armed mode". Tap "Done".
    - Expected: "Armed since" with the time, and the orange microphone dot of iOS. The line "Mic:" names the glasses with "(Bluetooth HFP)".
    - Keep the app on the screen. Fold the glasses and wait 5 seconds. Expected: "Hey Aternis: waiting for glasses", and the orange dot goes away. Unfold them and put them on, and do not touch the phone. Expected: "Mic:" names the glasses again within a few seconds, and "Hey Aternis:" says "listening". Say "Hey Aternis": you hear the start sound ([ADR 0044](docs/adr/0044-listen-only-while-the-glasses-are-connected.md)).
+   - Fold the glasses and connect AirPods, or another Bluetooth headset. Expected: "Hey Aternis: waiting for glasses", the text of armed mode names the headset, the orange dot is off, and "Hey Aternis" starts nothing. Press "Talk" and ask a short question. Expected: it works through the headset ([ADR 0050](docs/adr/0050-only-the-meta-glasses-arm-the-app.md)).
+   - Keep the AirPods in your ears. Unfold the glasses and put them on. Expected: "Mic:" names the glasses within about 5 seconds, and "Hey Aternis:" says "listening". Then put the AirPods away, wait for "listening", and connect them again. Expected: "Mic:" names the glasses again within about 5 seconds, or armed mode says "stopped". It never says "listening" while "Mic:" names the AirPods. Write down which of the two happened. Put the AirPods away.
+   - Open Settings and look at the list "Glasses". Expected: it shows "Automatic (Meta glasses)" and the name of your glasses. Choose your glasses. Expected: "Hey Aternis:" says "listening" again. Fold and unfold them. Expected: "listening" comes back, so the choice still finds them.
    - Wait until "Hey Aternis:" says "listening (on device, name trained)". Say "Hey Aternis" 10 times, and let each turn end first. Write down how often you hear the start sound, and what "Wake heard:" says after each miss. Expected: "Wake heard:" shows "Aternis" most times. If it never does, iOS ignores the trained name ([ADR 0045](docs/adr/0045-teach-the-recogniser-the-name.md)). Then say "Hey attorney", "a turn" and "for eternity" once each, and write down which of them start a turn.
    - With "PC voice" on in Settings, say "Hey Aternis" and ask "What is your name?". Expected: the voice of the PC answers in the glasses, and the name in the answer starts nothing. Say nothing until the end sound. Expected: "Hey Aternis:" says "listening" again, and "Hey Aternis" starts the next question. Then ask for a long answer and press "Talk" in the middle of it. Expected: the voice stops at once and you hear the start sound ([ADR 0046](docs/adr/0046-play-the-voice-of-the-gateway.md), [ADR 0047](docs/adr/0047-replace-an-engine-that-stands-still.md)).
    - Take the glasses off without folding them and wait 10 seconds. Write down what "Hey Aternis:" says. The expected result is not known: Meta does not say if the microphone stays connected.
@@ -417,6 +420,9 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
 | With the app on the screen, folded glasses show "waiting for glasses" and unfolded ones "listening" with no tap, and "Hey Aternis" is heard through them | 4 | Not tested yet |
+| With only AirPods connected, armed mode waits for the glasses and names the AirPods, and "Talk" works through them | 4 | Not tested yet |
+| With the AirPods and the glasses connected, does iOS give the microphone to the glasses? Also when the AirPods connect last? | 4 | Not tested yet |
+| The name of the glasses in "Mic:", and does a choice in Settings still find them after folding? | 4 | Not tested yet |
 | How many of 10 "Hey Aternis" start a turn, and does "Wake heard:" show "Aternis"? Do "Hey attorney", "a turn" or "for eternity" start one? | 4 | Not tested yet |
 | With the voice of the PC: does an answer that says "Aternis" start nothing, does "Hey Aternis" work again after it, and does "Talk" stop it at once? | 4 | Not tested yet |
 | What does "Hey Aternis:" say 10 seconds after the glasses were taken off and not folded? | 4 | Not tested yet |

@@ -13,7 +13,7 @@ public enum AudioSessionMode: String, Sendable, CaseIterable {
 }
 
 /// What happens to the audio of other apps, for example music, while our session is active (ADR 0043).
-/// The microphone is the same in both: the glasses over Bluetooth HFP.
+/// The microphone is the same in both.
 public enum AudioSharing: String, Sendable, CaseIterable {
     /// Other apps play on, at call quality in the glasses. Music that starts does not interrupt our session.
     case mixed
@@ -71,18 +71,19 @@ public protocol AudioSessionManaging: Sendable {
     func isOtherAudioPlaying() async -> Bool
 
     /// Sets the category for recording and playback with Bluetooth HFP, sets the mode,
-    /// activates the session and prefers the Bluetooth HFP microphone when one exists.
+    /// activates the session and prefers the glasses, or else another Bluetooth HFP microphone when one exists.
     /// On an active session it changes only the mode and the sharing.
     /// Returns the route after activation.
     func activate(mode: AudioSessionMode, sharing: AudioSharing) async throws -> AudioRoute
 
-    /// Asks iOS for the Bluetooth HFP microphone when the active session uses another one and the glasses are there.
+    /// Asks iOS for the glasses when the active session uses another microphone and they are there. When they are not,
+    /// and the session uses no Bluetooth HFP microphone, it asks for the one of another headset.
     /// Returns the route now. iOS may change it a moment later, and then sends a route change.
     func preferBluetoothInput() async -> AudioRoute
 
-    /// True when the glasses are there as a Bluetooth HFP microphone: iOS uses it now, or lists it. Works without
+    /// The Bluetooth HFP microphones that are there: iOS uses them now, or lists them. Works without
     /// an active session and does not activate it, so armed mode can wait for the glasses (ADR 0044).
-    func isBluetoothInputAvailable() async -> Bool
+    func bluetoothInputs() async -> [AudioPort]
 
     /// Deactivates the session, so other apps can play again at full quality.
     /// Throws when iOS refuses, for example while audio input or output still runs.

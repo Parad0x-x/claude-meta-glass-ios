@@ -3,7 +3,7 @@ import CMGGateway
 import CMGSpeech
 import SwiftUI
 
-/// The Settings screen: gateway address, gateway token, language, PC voice and armed mode.
+/// The Settings screen: gateway address, gateway token, language, PC voice, glasses and armed mode.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
 /// The address, the language and the switches go to `SettingsStore` as soon as they change.
@@ -11,7 +11,7 @@ import SwiftUI
 struct SettingsView: View {
     let settings: SettingsStore
     let tokens: any TokenStore
-    /// Follows the switch for armed mode at once.
+    /// Follows the switch for armed mode and the choice of the glasses at once.
     let voice: VoiceSession
 
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +19,10 @@ struct SettingsView: View {
     @State private var language: String
     @State private var isArmedModeOn: Bool
     @State private var isPCVoiceOn: Bool
+    /// The ID of the chosen glasses, or nil for "Automatic".
+    @State private var glassesID: String?
+    /// The headsets to choose from. The chosen one is always in it, or the picker shows nothing.
+    @State private var glassesChoices: [AudioPort]
     /// What the user typed in the token field. It is empty after a save.
     @State private var newToken = ""
     @State private var hasToken = false
@@ -34,6 +38,8 @@ struct SettingsView: View {
         self.voice = voice
         _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
         _isPCVoiceOn = State(initialValue: settings.isPCVoiceOn)
+        _glassesID = State(initialValue: settings.glasses?.id)
+        _glassesChoices = State(initialValue: settings.glassesChoices(connected: []))
         _address = State(initialValue: settings.gatewayAddress)
         let saved = settings.localeIdentifier
         _language = State(initialValue: saved)
@@ -51,6 +57,7 @@ struct SettingsView: View {
                 tokenSection
                 languageSection
                 voiceSection
+                glassesSection
                 armedSection
             }
             .navigationTitle("Settings")
@@ -64,6 +71,9 @@ struct SettingsView: View {
         .onAppear {
             hasToken = tokens.load() != nil
         }
+        .task {
+            glassesChoices = settings.glassesChoices(connected: await voice.connectedHeadsets())
+        }
         .onChange(of: address) { _, newAddress in
             settings.gatewayAddress = newAddress
         }
@@ -72,6 +82,10 @@ struct SettingsView: View {
         }
         .onChange(of: isPCVoiceOn) { _, isOn in
             settings.isPCVoiceOn = isOn
+        }
+        .onChange(of: glassesID) { _, newID in
+            settings.glasses = glassesChoices.first { $0.id == newID }
+            voice.followGlassesChoice()
         }
         .onChange(of: isArmedModeOn) { _, isOn in
             settings.isArmedModeOn = isOn
@@ -144,6 +158,24 @@ struct SettingsView: View {
             Text("Voice")
         } footer: {
             Text("Plays the answer with the voice of the PC. The iPhone voice speaks when it is off, or when the PC sends no sound.")
+        }
+    }
+
+    private var glassesSection: some View {
+        Section {
+            Picker("Glasses", selection: $glassesID) {
+                Text("Automatic (Meta glasses)").tag(nil as String?)
+                ForEach(glassesChoices) { headset in
+                    Text(headset.name).tag(headset.id as String?)
+                }
+            }
+        } header: {
+            Text("Glasses")
+        } footer: {
+            Text("""
+            Armed mode listens only through your glasses, and not through AirPods or another headset. "Automatic" knows Meta \
+            glasses by their name. If you gave yours another name, connect them, open Settings again and choose them here.
+            """)
         }
     }
 

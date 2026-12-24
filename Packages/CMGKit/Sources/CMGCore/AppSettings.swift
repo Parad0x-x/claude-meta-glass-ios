@@ -14,7 +14,8 @@ public protocol TokenStore: Sendable {
     func delete() throws
 }
 
-/// The plain settings of the app: where the gateway is, the language of speech, and the switches for armed mode and the PC voice.
+/// The plain settings of the app: where the gateway is, the language of speech, the glasses, and the switches for armed mode
+/// and the PC voice.
 /// It keeps them in `UserDefaults`. It never keeps the token, because that is a secret (see `TokenStore`).
 public final class SettingsStore: @unchecked Sendable {
     private enum Key {
@@ -22,6 +23,8 @@ public final class SettingsStore: @unchecked Sendable {
         static let localeIdentifier = "cmg.localeIdentifier"
         static let armedMode = "cmg.armedMode"
         static let pcVoice = "cmg.pcVoice"
+        static let glassesID = "cmg.glassesID"
+        static let glassesName = "cmg.glassesName"
     }
 
     // UserDefaults is thread-safe, but this SDK does not mark it Sendable. `Locale` is Sendable.
@@ -73,6 +76,32 @@ public final class SettingsStore: @unchecked Sendable {
     public var isPCVoiceOn: Bool {
         get { defaults.object(forKey: Key.pcVoice) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.pcVoice) }
+    }
+
+    /// The headset that the user chose as the glasses (ADR 0050). Nil until then: the app knows the glasses by their name.
+    public var glasses: AudioPort? {
+        get {
+            defaults.string(forKey: Key.glassesID).map { id in
+                AudioPort(id: id, name: defaults.string(forKey: Key.glassesName) ?? id, kind: .bluetoothHFP)
+            }
+        }
+        set {
+            defaults.set(newValue?.id, forKey: Key.glassesID)
+            defaults.set(newValue?.name, forKey: Key.glassesName)
+        }
+    }
+
+    /// Tells which headset is the glasses. Read it again for every use, because the user can change it.
+    public var glassesRule: GlassesRule {
+        GlassesRule(chosenID: glasses?.id)
+    }
+
+    /// The headsets to choose from in Settings: the connected ones, and the chosen one also when it is away.
+    public func glassesChoices(connected: [AudioPort]) -> [AudioPort] {
+        guard let glasses, !connected.contains(where: { $0.id == glasses.id }) else {
+            return connected
+        }
+        return connected + [glasses]
     }
 
     /// The language used when the device locale has no language.

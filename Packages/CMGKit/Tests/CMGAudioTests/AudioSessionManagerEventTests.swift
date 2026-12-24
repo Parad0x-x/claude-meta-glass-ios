@@ -70,15 +70,15 @@ struct AudioSessionManagerEventTests {
         #expect(reason == .newDeviceAvailable)
     }
 
-    /// iOS lists microphones only for a category that records, so the answer would always be no without it.
-    /// The simulator has no Bluetooth, so the answer here is no.
+    /// iOS lists microphones only for a category that records, so the list would always be empty without it.
+    /// The simulator has no Bluetooth, so it is empty here.
     @Test func lookingForTheGlassesSetsACategoryThatListsThem() async throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback)
 
-        let isAvailable = await AudioSessionManager().isBluetoothInputAvailable()
+        let headsets = await AudioSessionManager().bluetoothInputs()
 
-        #expect(!isAvailable)
+        #expect(headsets.isEmpty)
         #expect(session.category == .playAndRecord)
         #expect(session.categoryOptions.contains([.allowBluetoothHFP, .mixWithOthers]))
     }
@@ -88,7 +88,7 @@ struct AudioSessionManagerEventTests {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
 
-        _ = await AudioSessionManager().isBluetoothInputAvailable()
+        _ = await AudioSessionManager().bluetoothInputs()
 
         #expect(session.categoryOptions == [.allowBluetoothHFP])
     }

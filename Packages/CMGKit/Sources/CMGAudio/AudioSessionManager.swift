@@ -11,9 +11,12 @@ public final class AudioSessionManager: AudioSessionManaging {
     private static let logger = Logger(subsystem: "ClaudeMetaGlass", category: "AudioSession")
 
     private let session: AVAudioSession
+    private let glasses: @Sendable () -> GlassesRule
 
-    public init() {
+    /// - Parameter glasses: Tells which headset is the glasses. It is read for every request, because the user can change it.
+    public init(glasses: @escaping @Sendable () -> GlassesRule = { GlassesRule() }) {
         session = .sharedInstance()
+        self.glasses = glasses
     }
 
     /// Each read returns a new stream with its own notification observers.
@@ -95,7 +98,7 @@ public final class AudioSessionManager: AudioSessionManaging {
         return AudioRoute(session.currentRoute)
     }
 
-    public func isBluetoothInputAvailable() async -> Bool {
+    public func bluetoothInputs() async -> [AudioPort] {
         // iOS lists only the microphones that the category can use. Before the first activation there are none.
         // A category that lists the glasses stays as it is: the audio check may hold the session with it.
         if session.category != .playAndRecord || !session.categoryOptions.contains(.allowBluetoothHFP) {
@@ -105,8 +108,7 @@ public final class AudioSessionManager: AudioSessionManaging {
                 Self.logger.error("Setting the category to look for the glasses failed: \(String(describing: error), privacy: .public)")
             }
         }
-        return AudioRoute(session.currentRoute).hasBluetoothHFPInput
-            || AudioRoute.preferredInput(among: (session.availableInputs ?? []).map(AudioPort.init)) != nil
+        return AudioRoute(session.currentRoute).headsets(among: (session.availableInputs ?? []).map(AudioPort.init))
     }
 
     public func deactivate() async throws {
@@ -118,13 +120,14 @@ public final class AudioSessionManager: AudioSessionManaging {
         }
     }
 
-    /// Asks iOS to use the Bluetooth HFP microphone when the current input is another one,
-    /// for example when a wired headset is also connected.
+    /// Asks iOS to use the glasses when the current input is another one, for example when AirPods are also connected.
+    /// Without the glasses it asks for another Bluetooth HFP microphone, for a question by hand.
     private func askForBluetoothHFPInput(askedFor: String?) {
         let available = session.availableInputs ?? []
         guard
-            let glasses = AudioRoute(session.currentRoute).inputToAskFor(among: available.map(AudioPort.init), askedFor: askedFor),
-            let port = available.first(where: { $0.uid == glasses.id })
+            let input = AudioRoute(session.currentRoute)
+                .inputToAskFor(among: available.map(AudioPort.init), askedFor: askedFor, glasses: glasses()),
+            let port = available.first(where: { $0.uid == input.id })
         else {
             return
         }
