@@ -68,14 +68,17 @@ struct TalkSection: View {
         Button {
             coordinator.trigger()
         } label: {
-            Label(coordinator.state.talkLabel, systemImage: coordinator.state.talkIcon)
+            Label(
+                coordinator.isSendingRecording && coordinator.state == .thinking ? "Stop sending" : coordinator.state.talkLabel,
+                systemImage: coordinator.isSendingRecording && coordinator.state == .thinking ? "stop.fill" : coordinator.state.talkIcon
+            )
                 .font(.title2.bold())
                 .frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        // While the app thinks, the press does nothing (ADR 0032), so the button says so.
-        .disabled(coordinator.state.ignoresTalkButton || isAudioCheckInUse)
+        // While the app thinks, the press does nothing (ADR 0032), so the button says so. It can stop a recording that is sent (ADR 0057).
+        .disabled(coordinator.state.ignoresTalkButton && !coordinator.isSendingRecording || isAudioCheckInUse)
     }
 
     /// True while a test runs or the session changes (`audio.isBusy`), and also while the user holds the session.

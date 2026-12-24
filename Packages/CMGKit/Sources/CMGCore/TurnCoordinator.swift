@@ -107,6 +107,10 @@ public final class TurnCoordinator {
     public private(set) var heardOverAnswer = ""
     /// The microphone can hear it as well as the answer.
     @ObservationIgnored private var errorSentence = ""
+    /// A recording is on its way to the gateway, which can take minutes. A press stops it (ADR 0057).
+    public private(set) var isSendingRecording = false
+    /// When the words in `answer` began to sound. After a look, `timings.firstSound` is the sound of the notice.
+    @ObservationIgnored private var soundStart: Duration?
     /// If the microphone hears the voice of the app. The app learns it from every answer.
     @ObservationIgnored private var echo = OverheardSpeech.Echo.unknown
     /// The gateway said that the conversation is over.
@@ -164,7 +168,7 @@ public final class TurnCoordinator {
     /// - Listening or capturing: cancels the turn. A stopped recording is discarded.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
-    /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
+    /// - Thinking: does nothing (ADR 0032), but cancels the turn while a recording is sent (ADR 0057). An error sentence after a failure while thinking plays in the
     ///   speaking state, so a press stops it.
     ///
     /// A command that a headset can also send with no press does nothing in every state (ADR 0041). The wake phrase does
@@ -191,7 +195,10 @@ public final class TurnCoordinator {
         case .speaking:
             // The microphone may have heard the app say it.
             WakePhrase.isHeard(in: answer)
-        case .idle, .thinking, .capturing:
+        case .capturing:
+            // Its listener is off, so this one came just before the notice ended.
+            true
+        case .idle, .thinking:
             false
         }
     }
@@ -218,6 +225,8 @@ public final class TurnCoordinator {
             // starts the next question. After a failure the answer task has ended already: the press
             // only stops the error sentence, and the turn ends.
             answerTask?.cancel()
+        case .thinking where isSendingRecording:
+            turnTask?.cancel()
         case .thinking:
             // The table has no row for a trigger while thinking (ADR 0032).
             return .ignoredWhileThinking
@@ -265,6 +274,8 @@ public final class TurnCoordinator {
         transcript = ""
         answer = ""
         errorSentence = ""
+        isSendingRecording = false
+        soundStart = nil
         timings = TurnTimings()
         turnStart = clock.now()
     }
@@ -528,6 +539,8 @@ public final class TurnCoordinator {
 
                     // Same answer task, music pause and first sound. Only the new text can echo now.
                     answer = ""
+                    soundStart = nil
+                    if case .success = result { isSendingRecording = true }
                     state = .thinking
                     let next = TurnRequest(
                         sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio,
@@ -593,10 +606,13 @@ public final class TurnCoordinator {
     /// Records the first sound of the answer. The speaker calls it when a sentence starts to play.
     private func sentenceStarted() {
         // Only a sentence of the answer counts. An error sentence plays after the answer task has ended.
-        guard answerTask != nil, state == .speaking, timings?.firstSound == nil else {
+        guard answerTask != nil, state == .speaking, soundStart == nil else {
             return
         }
-        timings?.firstSound = clock.now() - turnStart
+        soundStart = clock.now()
+        if timings?.firstSound == nil {
+            timings?.firstSound = clock.now() - turnStart
+        }
     }
 
     /// Speaks one sentence and returns when it has been spoken.
@@ -672,10 +688,10 @@ public final class TurnCoordinator {
 
     /// True when nothing was heard although the app has spoken for a while: the microphone does not hear the app.
     private func isSilent(_ hearing: Hearing) -> Bool {
-        guard hearing.text.isEmpty, let sound = timings?.firstSound else {
+        guard hearing.text.isEmpty, let soundStart else {
             return false
         }
-        return clock.now() - max(hearing.start, turnStart + sound) >= OverheardSpeech.echoComesWithin
+        return clock.now() - max(hearing.start, soundStart) >= OverheardSpeech.echoComesWithin
     }
 
     /// Returns true when the user speaks, and false when the transcriber ended.

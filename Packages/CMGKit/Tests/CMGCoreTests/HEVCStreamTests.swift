@@ -29,6 +29,14 @@ struct HEVCStreamTests {
         #expect(HEVCStream.annexB(Data(repeating: 255, count: 4), lengthSize: 4) == nil)
     }
 
+    @Test func aLateSampleNeverShortensTheRecording() {
+        var stream = HEVCStream()
+        stream.append(Data([2, 38, 1]), lengthSize: 1, parameterSets: sets, at: .seconds(5))
+        stream.append(Data([2, 2, 1]), lengthSize: 1, parameterSets: sets, at: .seconds(9))
+        stream.append(Data([2, 2, 1]), lengthSize: 1, parameterSets: sets, at: .seconds(6))
+        #expect(stream.duration == .seconds(4))
+    }
+
     @Test func startsAtTheFirstCompleteKeyFrameAndRepeatsTheHeaders() {
         var stream = HEVCStream()
         let key = Data([99, 2, 38, 1]).dropFirst()

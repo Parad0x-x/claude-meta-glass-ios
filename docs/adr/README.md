@@ -64,3 +64,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0054](0054-opt-in-bluetooth-camera.md) | Opt in to the glasses camera over Bluetooth Classic | Accepted |
 | [0055](0055-allow-time-for-a-recording-to-upload.md) | Allow time for a recording to upload | Accepted |
 | [0056](0056-stop-a-look-before-ending-the-turn.md) | Stop a look before ending the turn | Accepted |
+| [0057](0057-a-press-stops-sending-a-recording.md) | A press stops sending a recording | Accepted |

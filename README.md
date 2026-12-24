@@ -80,7 +80,7 @@ make test DESTINATION='platform=iOS Simulator,name=iPhone 17'
 
 `make test-kit` runs the `CMGKit` tests from the package alone. `make help` lists all targets.
 
-Without a Mac, `scripts/test-on-linux.sh` runs 474 of the 640 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
+Without a Mac, `scripts/test-on-linux.sh` runs 479 of the 645 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
 
 ## Set up Claude Code for Meta's toolkit
 

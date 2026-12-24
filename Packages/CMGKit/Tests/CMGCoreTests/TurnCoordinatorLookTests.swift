@@ -220,6 +220,70 @@ struct TurnCoordinatorLookTests {
         #expect(coordinator.failure == nil)
     }
 
+    /// A slow upload can take minutes, and the user must be able to end it (ADR 0057).
+    @Test(arguments: [TriggerKind.button, .appIntent, .mediaButton])
+    func aPressStopsSendingTheRecording(kind: TriggerKind) async {
+        await ask()
+        askToLook()
+        await waitUntil { gateway.requests.count == 2 }
+        #expect(coordinator.state == .thinking)
+        #expect(coordinator.trigger(from: kind) == .accepted)
+        await waitUntil { coordinator.state == .idle }
+        #expect(coordinator.failure == nil)
+        // The next question thinks as usual, so a press does nothing there.
+        coordinator.trigger()
+        await waitUntil { transcriber.isTranscribing }
+        transcriber.send(.final("What is that?"))
+        await waitUntil { gateway.requests.count == 3 }
+        #expect(coordinator.trigger() == .ignoredWhileThinking)
+    }
+
+    @Test func aPressWhileACameraFailureIsSentDoesNothing() async {
+        camera.failure = CameraFailure.hot
+        await ask()
+        askToLook()
+        await waitUntil { gateway.requests.count == 2 }
+        #expect(coordinator.trigger() == .ignoredWhileThinking)
+    }
+
+    @Test func aWakePhraseHeardJustBeforeRecordingDoesNotStopIt() async {
+        await startRecording()
+        #expect(coordinator.trigger(from: .wakePhrase) == .ignoredCommand)
+        await settle()
+        #expect(coordinator.state == .capturing)
+        #expect(camera.isRecording)
+    }
+
+    /// The voice of the answer starts late, and then the microphone hears it. The sound of the notice must not make the app
+    /// believe that the microphone is deaf to it.
+    @Test func aSlowVoiceAfterALookIsNotTakenForTheUser() async {
+        speaker.startsSentencesAtOnce = false
+        followWakePhrase(listener, voice: voice, coordinator: coordinator, interruptsByTalking: { true })
+        await voice.setArmed(true)
+        await ask()
+        let gate = Gate()
+        speaker.finishGate = gate
+        askToLook()
+        await waitUntil { gate.isWaiting }
+        speaker.startSentence()
+        gate.open()
+        await waitUntil { gateway.requests.count == 2 }
+        speaker.finishGate = Gate()
+        gateway.send(.delta("The capital of France is Paris, a very large city."))
+        done("end_turn")
+        await waitUntil { coordinator.state == .speaking && transcriber.isTranscribing }
+        clock.advance(by: .seconds(1))
+        speaker.startSentence()
+        clock.advance(by: .milliseconds(1_500))
+        transcriber.send(.partial("The capital of"))
+        await waitUntil { coordinator.heardOverAnswer == "The capital of" }
+        await settle()
+        clock.advance(by: .milliseconds(400))
+        await settle()
+        #expect(coordinator.state == .speaking)
+        speaker.finishGate?.open()
+    }
+
     @Test(arguments: [AudioSessionEvent.interruptionBegan, .routeChanged(.none, reason: .oldDeviceUnavailable)])
     func aCallOrFoldWaitsForTheCameraToStop(event: AudioSessionEvent) async {
         let observer = Task { await coordinator.observeAudioSession() }
