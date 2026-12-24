@@ -10,7 +10,7 @@ public struct TranscriptJoiner: Sendable {
     private var part = ""
     /// The recogniser marked the running part as over.
     private var isPartOver = false
-    /// When the running part last got new words.
+    /// When the running part last got one more word. A late correction is no speech, so it does not count.
     private var lastNewWords = ContinuousClock.now
 
     /// The recogniser starts again after a pause of 1 to 2 seconds, as developers report.
@@ -34,12 +34,16 @@ public struct TranscriptJoiner: Sendable {
             isPartOver = isPartOver || endsPart
             return text
         }
-        let mayStartAgain = isPartOver || time - lastNewWords >= Self.pause
+        let hasPaused = time - lastNewWords >= Self.pause
+        // The mark comes with the words of the running part, which may be written in another way then: "two plus two" as "2 + 2".
+        let mayStartAgain = isPartOver || (hasPaused && (!endsPart || Set(old).isDisjoint(with: new)))
         if !old.isEmpty, mayStartAgain ? !Self.goesOn(old, new) : new.count * 2 < old.count {
             keepPart()
         }
-        if new != old {
+        if new.count > SpokenText.words(in: part).count || Self.hasNoSpaces(new) {
             lastNewWords = time
+        }
+        if new != old {
             isPartOver = false
         }
         part = result
@@ -60,7 +64,13 @@ public struct TranscriptJoiner: Sendable {
 
     /// True when the new words are the old ones, corrected or with more words after them. A new part starts with a word or two.
     private static func goesOn(_ old: [String], _ new: [String]) -> Bool {
-        // The second test is for a word that grew, and for a language without spaces.
-        (new.count >= old.count && old.filter(new.contains).count * 2 > old.count) || new.joined().hasPrefix(old.joined())
+        // The second test is for a last word that grew, and for a language without spaces. "Now" after "No" is a new part.
+        (new.count >= old.count && old.filter(new.contains).count * 2 > old.count)
+            || ((old.count > 1 || hasNoSpaces(old)) && new.joined().hasPrefix(old.joined()))
+    }
+
+    /// True for a sentence in a language that writes no spaces: it looks like one long word.
+    private static func hasNoSpaces(_ words: [String]) -> Bool {
+        words.count == 1 && !words[0].allSatisfy(\.isASCII)
     }
 }

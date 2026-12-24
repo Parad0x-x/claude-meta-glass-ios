@@ -68,7 +68,29 @@ struct TranscriptJoinerTests {
         #expect(text == "First we eat then we walk and then we sleep")
     }
 
+    @Test func aLateCorrectionDoesNotHideThePause() {
+        let text = join(Result(1, "I won"), Result(1.9, "I want"), Result(2.6, "the"), Result(2.9, "the project"))
+        #expect(text == "I want the project")
+    }
+
+    @Test func aShortAnswerStaysWhenTheNextWordStartsLikeIt() {
+        #expect(join(Result(1, "No.", endsPart: true), Result(2, "Now"), Result(2.3, "Now open the deck")) == "No. Now open the deck")
+        #expect(join(Result(1, "No"), Result(2.4, "Now"), Result(2.6, "Now open the deck")) == "No Now open the deck")
+    }
+
+    @Test func otherWordsThatComeWithTheMarkAreANewPart() {
+        #expect(join(Result(1, "Yes"), Result(3, "Open the deck.", endsPart: true)) == "Yes Open the deck.")
+    }
+
     // MARK: The recogniser only corrects itself
+
+    @Test func wordsWrittenInAnotherWayWithTheMarkAreNotDoubled() {
+        #expect(join(Result(1, "What is two plus two"), Result(3, "What is 2 + 2?", endsPart: true)) == "What is 2 + 2?")
+        #expect(join(Result(1, "Remind me at five thirty"), Result(3, "Remind me at 5:30.", endsPart: true)) == "Remind me at 5:30.")
+        // And the next part is still a new one.
+        #expect(join(Result(1, "Remind me at five thirty"), Result(3, "Remind me at 5:30.", endsPart: true), Result(3.5, "to"), Result(3.8, "to call"))
+            == "Remind me at 5:30. to call")
+    }
 
     @Test func aCorrectionReplacesTheWords() {
         #expect(join(Result(1, "I won"), Result(1.2, "I want"), Result(1.5, "I wanted to")) == "I wanted to")
@@ -93,6 +115,7 @@ struct TranscriptJoinerTests {
 
     @Test func aLanguageWithoutSpacesIsNotDoubled() {
         #expect(join(Result(1, "今日は"), Result(3, "今日は天気")) == "今日は天気")
+        #expect(join(Result(1, "今日は"), Result(1.8, "今日は天気"), Result(2.4, "今日は電気が")) == "今日は電気が")
     }
 
     // MARK: Edges
