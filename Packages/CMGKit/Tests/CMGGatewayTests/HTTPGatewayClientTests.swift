@@ -129,6 +129,41 @@ struct HTTPGatewayClientTests {
         ])
     }
 
+    @Test(arguments: [200, 30_000])
+    func offersTheCameraAndReadsALook(milliseconds: Int) async throws {
+        let server = StubServer()
+        let look = sse("look", #"{"kind":"photo","milliseconds":\#(milliseconds)}"#)
+        let done = sse("done", #"{"stop_reason":"look","timing_ms":{"total":100}}"#)
+        answerTurns(server, StubResponse(chunks: [turnMessage, look, done]))
+        let question = TurnRequest(sessionID: "a", text: "Look", locale: "en", camera: true)
+        let result = await collect(makeClient(server).startTurn(question))
+        let sent = try #require(server.requests.first)
+        let body = try #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        #expect(body["camera"] as? Bool == true)
+        #expect(body["media"] == nil)
+        #expect(result.events == [
+            .turnStarted(id: "turn_1"),
+            .look(LookRequest(kind: .photo, duration: .milliseconds(milliseconds))),
+            .done(TurnSummary(stopReason: "look", firstTokenMilliseconds: nil, totalMilliseconds: 100)),
+        ])
+    }
+
+    @Test func theRecordingGetsTimeToUpload() async throws {
+        let server = StubServer()
+        answerTurns(server, StubResponse(chunks: [turnMessage, doneMessage]))
+        let recording = CameraRecording(hevc: Data([0, 1, 2]), duration: .seconds(10))
+        let media = TurnMedia(kind: .clip, result: .success(recording))
+        let question = TurnRequest(sessionID: "a", text: "Record", locale: "en", media: media)
+        _ = await collect(makeClient(server).startTurn(question))
+        let sent = try #require(server.requests.first)
+        let body = try #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        #expect(body["camera"] == nil)
+        let clip = try #require(body["media"] as? [String: Any])
+        #expect(clip["data"] as? String == "AAEC")
+        #expect(clip["duration_ms"] as? Int == 10_000)
+        #expect(sent.timeout > 20)
+    }
+
     @Test func waitsAt20SecondsForTheNextBytesOfATurn() async throws {
         let server = StubServer()
         answerTurns(server, StubResponse(chunks: [turnMessage, doneMessage]))
@@ -282,6 +317,11 @@ struct HTTPGatewayClientTests {
         sse("delta", "not json"),
         sse("delta", #"{"wrong":"shape"}"#),
         sse("turn", "{}"),
+        sse("look", #"{"kind":"video","milliseconds":1000}"#),
+        sse("look", #"{"kind":"clip","milliseconds":199}"#),
+        sse("look", #"{"kind":"photo","milliseconds":30001}"#),
+        sse("look", #"{"kind":"clip","milliseconds":200.5}"#),
+        sse("look", #"{"kind":"clip"}"#),
         sse("done", #"{"stop_reason":"end_turn"}"#),
         sse("error", #"{"code":"timeout"}"#),
     ])
@@ -661,6 +701,7 @@ private extension TurnEvent {
         case .turnStarted: "turn"
         case .delta: "delta"
         case .audio: "audio"
+        case .look: "look"
         case .done: "done"
         case .failed: "failed"
         }

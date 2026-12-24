@@ -489,6 +489,8 @@ public final class TurnCoordinator {
                     hasSound = true
                     state = .speaking
                     speaker.enqueue(audio)
+                case .look:
+                    return .gateway(GatewayError(code: .invalidResponse, message: "The camera was not offered."))
                 case let .done(summary):
                     isConversationOver = summary.endsConversation
                     if !hasSound {

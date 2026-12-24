@@ -10,7 +10,7 @@ import Foundation
 ///   but the connection worked, so this is not a thrown error.
 /// - The request fails before any event (no configuration, no connection, a status other than 200):
 ///   the stream throws a `GatewayError`. A cancelled request throws `CancellationError`.
-/// - No bytes come for 20 seconds: before the headers, the stream throws `GatewayError(.unreachable)`;
+/// - No bytes come for 20 seconds (180 with a recording): before the headers, the stream throws `GatewayError(.unreachable)`;
 ///   in the body, it throws `GatewayError(.timeout)` (ADR 0026).
 /// - The body ends without `done` or `error`, or the gateway sends bad data: the stream throws
 ///   `GatewayError(.invalidResponse)`. A cut connection must not look like a finished answer.
@@ -38,6 +38,9 @@ public final class HTTPGatewayClient: GatewayClient {
     /// so a working gateway never reaches it. The default of 60 seconds would keep the user waiting, because
     /// the talk button is off while the app thinks (ADR 0032).
     private static let turnTimeout: TimeInterval = 20
+    /// The server reads the whole recording before sending headers. Do not depend on outgoing bytes
+    /// resetting the wait for incoming data on a slow mobile connection (ADR 0055).
+    private static let recordingTimeout: TimeInterval = 180
 
     private let configuration: @Sendable () -> GatewayConfiguration?
     private let session: URLSession
@@ -133,7 +136,7 @@ public final class HTTPGatewayClient: GatewayClient {
             // the Mac sleeps, or the Wi-Fi loses the packets. A time-out later, in the body, stays `timeout`.
             throw GatewayError(
                 code: .unreachable,
-                message: "The gateway did not answer within \(Int(Self.turnTimeout)) seconds."
+                message: "The gateway did not answer within \(Int(urlRequest.timeoutInterval)) seconds."
             )
         }
         // Whatever ends the work, the request is cancelled, so the connection does not stay open.
@@ -153,7 +156,7 @@ public final class HTTPGatewayClient: GatewayClient {
     ) throws -> URLRequest {
         var urlRequest = URLRequest(
             url: configuration.baseURL.appending(path: "v1/turns"),
-            timeoutInterval: turnTimeout
+            timeoutInterval: request.media?.data == nil ? turnTimeout : recordingTimeout
         )
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("Bearer \(configuration.token)", forHTTPHeaderField: "Authorization")
@@ -213,6 +216,12 @@ public final class HTTPGatewayClient: GatewayClient {
                 return .delta(try decoder.decode(DeltaEventData.self, from: data).text)
             case "audio":
                 return .audio(try decoder.decode(AudioEventData.self, from: data).audio)
+            case "look":
+                let look = try decoder.decode(LookEventData.self, from: data)
+                guard (200...30_000).contains(look.milliseconds) else {
+                    throw GatewayError(code: .invalidResponse, message: "The recording length is out of range.")
+                }
+                return .look(LookRequest(kind: look.kind, duration: .milliseconds(look.milliseconds)))
             case "done":
                 let done = try decoder.decode(DoneEventData.self, from: data)
                 return .done(TurnSummary(
@@ -224,7 +233,6 @@ public final class HTTPGatewayClient: GatewayClient {
                 let error = try decoder.decode(ErrorBody.self, from: data)
                 return .failed(GatewayError(rawCode: error.code, message: error.message))
             default:
-                // Comments never reach this point. Milestone 6 adds `tool_request` and `paused`.
                 return nil
             }
         } catch is DecodingError {
@@ -325,6 +333,11 @@ private struct AudioEventData: Decodable {
     }
 }
 
+private struct LookEventData: Decodable {
+    let kind: LookRequest.Kind
+    let milliseconds: Int
+}
+
 private struct DoneEventData: Decodable {
     struct Timing: Decodable {
         /// Missing when no text came.
@@ -358,7 +371,7 @@ private extension TurnEvent {
         switch self {
         case .done, .failed:
             true
-        case .turnStarted, .delta, .audio:
+        case .turnStarted, .delta, .audio, .look:
             false
         }
     }

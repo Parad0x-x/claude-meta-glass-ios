@@ -116,6 +116,8 @@ public enum TurnEvent: Sendable, Equatable {
     case delta(String)
     /// The sound of a sentence. Its text came before, as `delta`. It comes only when the request asked for it.
     case audio(AnswerAudio)
+    /// The gateway needs a recording before it can answer (ADR 0053).
+    case look(LookRequest)
     /// The answer is complete.
     case done(TurnSummary)
     /// The gateway or Claude failed during the turn.
