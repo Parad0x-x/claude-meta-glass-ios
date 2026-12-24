@@ -60,3 +60,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0050](0050-only-the-meta-glasses-arm-the-app.md) | Only the Meta glasses arm the app, and not another headset | Accepted |
 | [0051](0051-wait-for-the-rest-of-the-question.md) | Wait for the rest of the question | Accepted |
 | [0052](0052-talk-over-the-answer.md) | Words over the answer are the next question, and "sleep" ends the conversation | Accepted |
+| [0053](0053-the-gateway-decides-when-to-look.md) | The gateway decides when the app looks through the glasses camera | Accepted |
