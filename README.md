@@ -1,6 +1,6 @@
 # Claude Meta Glass: iOS app
 
-A personal iPhone app that lets you talk to Claude through Ray-Ban Meta glasses. Later, Claude can also see through the glasses camera.
+A personal iPhone app that lets you talk through Ray-Ban Meta glasses. Fix11 adds an optional glasses camera for a compatible gateway.
 
 The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway and speaks the answer in the glasses speakers. The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
 
@@ -14,7 +14,9 @@ Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 
 
 Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The owner ran the hardware check and reported on 19 December 2026 that the results are good (see "Hardware results"). The answer times are not measured yet: they are the first steps of the Milestone 4 check.
 
-Milestone 4 (hands-free trigger and background): the code is done and has unit tests. An App Intent starts a question from the Action Button, a Shortcut or Siri. A tap on the glasses may do the same. With armed mode (a switch in Settings), this works while the phone is locked. Armed mode listens only through the Meta glasses, not through AirPods or another headset ([ADR 0050](docs/adr/0050-only-the-meta-glasses-arm-the-app.md)). The hardware check is open: see "Milestone 4 hardware check". After the check, the next step is Milestone 5 (the glasses toolkit and the first photo).
+Milestone 4 (hands-free trigger and background) has unit tests. An App Intent starts a question from the Action Button, a Shortcut or Siri. A tap on the glasses may do the same. With armed mode enabled in Settings, this works while the phone is locked. Armed mode listens only through the Meta glasses ([ADR 0050](docs/adr/0050-only-the-meta-glasses-arm-the-app.md)). The Milestone 4 hardware check is open.
+
+Fix11 uses Meta Wearables DAT 1.2.0. Camera access is off by default. See the [Fix11 hardware check](#fix11-hardware-check) for registration, a local preview and testing with a compatible gateway.
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
@@ -28,7 +30,7 @@ The mapping from the plan's names to the names in the code is in [`docs/decision
 | XcodeGen | Creating the Xcode project | `brew install xcodegen` |
 | iPhone with iOS 17.2 or later | Running the app | The minimum version of Meta's toolkit. |
 | Apple account, free | Voice (Milestones 2 to 4) | Xcode can install the app on your own phone. The app stops working after 7 days and must be installed again. |
-| Apple Developer Program, paid | Camera over Wi-Fi (Milestone 5 and later) | Camera streaming over Wi-Fi needs two capabilities that a free account cannot sign. A slower Bluetooth Classic path works with a free account. See decision D11 in the plan. |
+| Verified Meta developer account and linked test account | Optional glasses camera | Fix11 uses Bluetooth Classic with a free Apple account. See [ADR 0054](docs/adr/0054-opt-in-bluetooth-camera.md). |
 | Ray-Ban Meta glasses, paired in the Meta AI app | Everything | Update the glasses firmware and the Meta AI app first. |
 
 ## Build and install
@@ -125,7 +127,7 @@ The app checks the gateway when the Home screen opens and every time Settings cl
 
 The first time, iOS asks to allow "Local Network". Allow it, or the app cannot reach the gateway ([ADR 0025](docs/adr/0025-local-network-key-in-milestone-3.md)). The first time you press Talk, iOS asks for the microphone and for speech recognition.
 
-The phone and the Mac must be on the same Wi-Fi network. For the camera over Wi-Fi (Milestone 5), the gateway needs a public HTTPS address. See "Why the gateway must be public" in the plan.
+The phone needs a route to the gateway. Fix11 keeps the phone on its normal network. The private Tailscale address should also work over mobile data, pending a hardware check.
 
 ## Layout
 
@@ -403,6 +405,28 @@ Milestone 4 is done when:
 - a phone call during a question does not break the app (steps 14 and 15),
 - and the table below has a result for every Milestone 4 row.
 
+## Fix11 hardware check
+
+### Owner setup
+
+1. Complete [Meta developer verification](https://wearables.developer.meta.com/docs/develop/verification/) and link the Meta AI account used on the phone as a test account. Confirm both in the Developer Center. Review the [Developer Terms](https://wearables.developer.meta.com/terms) and [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy) before using the toolkit.
+2. Check iOS in Settings > General > About, the Meta AI app version in its app information, and the paired glasses firmware in Meta AI. Use at least iOS 17.2, Meta AI V302 and firmware V130. Update first if needed.
+3. In Meta AI, open the paired glasses in Settings and enable Developer Mode. Confirm it stays on. Check again after firmware updates. Put the glasses on, leave the recording light unobstructed and point them at a printed label with no people in view.
+
+### Registration and a local picture
+
+1. On a fresh install, launch the app. Expect no Bluetooth prompt for the camera. In Settings, turn off armed mode and finish any audio check or turn. Under Glasses camera, turn on **Use the glasses camera**. Allow Bluetooth if asked. Expect a registration prompt for a new app.
+2. Tap **Register in Meta AI**, approve and return. Expect the camera permission step. Tap **Allow camera in Meta AI**, choose Always and return. Expect **Ready**. If already registered or allowed, skip that step.
+3. Tap **Take a test picture**. Expect the camera light to come on briefly and go out. The first picture should appear with the recording size in KB and seconds to the first picture and to completion. Record the values and whether you can read the label. Repeat without relaunching. No gateway is involved.
+4. Tap again and immediately lock the phone. Wait until the light goes out, then unlock. Expect a new picture and timings. Record the exact error and toolkit text if it fails. With armed mode or the audio check active the test button should be disabled. Starting a voice turn during the test should also be refused.
+
+### Voice with the Fix11 gateway
+
+1. Confirm the gateway is reachable, turn on armed mode and say "Hey Aternis, what's this?" Expect a short spoken notice, a brief recording, then a description after the light turns off. Repeat with the phone locked. Try a label with small text.
+2. Say "Hey Aternis, clip this" while moving the label. Expect a notice, about ten seconds of recording, then a spoken result. Start another clip and press **Stop recording** on the phone during capture. Expect the light to go out, the turn to end and no partial clip to be sent. Ask a voice question to confirm audio recovered.
+3. Play music and repeat the picture and clip requests. Expect music to pause for the response and resume after the turn. Check the next wake phrase works.
+4. With Tailscale connected and mobile data available, switch off Wi-Fi and repeat one picture request. Check that the private gateway still answers. Restore Wi-Fi. Record all results below.
+
 ## Hardware results
 
 The plan marks some behaviour as **VERIFY**: it could not be confirmed from documentation. Each item is tested on the real iPhone and glasses. The result goes into this table.
@@ -456,7 +480,9 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | The same with the phone locked. Does the music pause, or does the answer play over it? Does a second question work? | 4 | Not tested yet |
 | Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |
 | Armed mode and the voice work again after "Reset Media Services" in the Settings app | 4 | Not tested yet |
-| Does the photo upload go over mobile data while the phone is on the glasses' Wi-Fi? | 5 | Not tested yet |
+| Fix11 registration, permission, test picture size and times, audio exclusion | 5 | Not tested yet |
+| Does the private Tailscale gateway work over mobile data? | 5 | Not tested yet |
+| Fix11 clip, cancellation, music and next wake phrase | 5 | Not tested yet |
 | Does photo capture work with a locked phone? | 5 | Not tested yet |
 | Is small text readable in a photo from the stream? | 5 | Not tested yet |
 | Does photo capture work while the glasses microphone is active? | 5 | Not tested yet |
