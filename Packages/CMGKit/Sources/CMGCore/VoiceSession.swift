@@ -510,6 +510,10 @@ public final class VoiceSession {
             // It throws when a call has taken the session. Then the turn has stopped already.
             try? await self.holdSession(self.sharing ?? .mixed)
             self.keepEngineDuringTurn()
+            // The glasses are back, so the wake phrase can interrupt the answer again (ADR 0049).
+            if self.isOn, self.isOnGlasses, self.isSessionHeld, self.armedState == .starting {
+                self.setState(.armed)
+            }
         }
     }
 

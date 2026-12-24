@@ -27,7 +27,8 @@ Armed mode started on any Bluetooth HFP microphone ([ADR 0044](0044-listen-only-
 3. Settings has a list "Glasses": "Automatic (Meta glasses)", the headsets that iOS offers now, and the chosen one also when it is away. The app
    keeps the ID and the name. A choice works at once.
 4. Armed mode needs the glasses as the microphone that iOS **uses**. It is not enough that iOS lists them. When another headset takes the
-   route, the state leaves `.armed` at once, so the wake phrase listener stops, and the engine stops.
+   route, the state leaves `.armed` at once, so the wake phrase listener stops, and the engine stops. When the glasses get the route back during
+   a turn, the state is `.armed` again, so the phrase can interrupt that answer and the next ones.
 5. When the glasses are not there, the microphone is released and armed mode waits, as in ADR 0044. When another headset is there, the Home screen
    names it.
 6. The app asks iOS for the glasses also when another headset has the route. When iOS does not follow, it asks again at every third of the 10

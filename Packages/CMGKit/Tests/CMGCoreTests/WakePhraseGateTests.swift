@@ -281,4 +281,65 @@ struct WakePhraseGateTests {
         await waitUntil { listener.isListening }
         #expect(listener.starts == 3)
     }
+
+    private static let airPodsRoute = AudioRoute(
+        inputs: [AudioPort(id: "airpods", name: "AirPods Pro", kind: .bluetoothHFP)],
+        outputs: [AudioPort(id: "airpods", name: "AirPods Pro", kind: .bluetoothHFP)]
+    )
+
+    /// AirPods take the route for a moment, and iOS gives it back to the glasses. The next answer can be interrupted as well.
+    @Test func glassesBackDuringTheAnswerTurnItOnAgain() async {
+        let events = Task { await coordinator.observeAudioSession() }
+        defer {
+            events.cancel()
+        }
+        await arm()
+        let sound = await askUntilTheAnswerPlays()
+        session.listedHeadsets = Self.glassesRoute.inputs + Self.airPodsRoute.inputs
+        session.routeAfterPreferring = Self.airPodsRoute
+        session.send(.routeChanged(Self.airPodsRoute, reason: .newDeviceAvailable))
+        await waitUntil { !listener.isListening }
+        await settle()
+        session.routeAfterPreferring = Self.glassesRoute
+        session.send(.routeChanged(Self.glassesRoute, reason: .override))
+        await settle()
+        #expect(coordinator.state == .speaking)
+        #expect(voice.armedState == .armed)
+        #expect(listener.isListening)
+        sound.open()
+        await waitForTheNextQuestion()
+        transcriber.send(.final("Second"))
+        await waitUntil { coordinator.state == .thinking }
+        gateway.send(.delta("Rome is in Italy."))
+        gateway.send(.audio(AnswerAudio(text: "Rome is in Italy.", pcm: Data(count: 4))))
+        await waitUntil { coordinator.state == .speaking }
+        await settle()
+        #expect(listener.isListening)
+    }
+
+    /// Siri starts the turn. Right after the activation iOS still uses the phone, and the glasses follow a moment later (ADR 0042).
+    @Test func itListensDuringTheAnswerWhenTheGlassesCameAfterTheStartOfTheTurn() async {
+        let events = Task { await coordinator.observeAudioSession() }
+        defer {
+            events.cancel()
+        }
+        await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.listedHeadsets = Self.glassesRoute.inputs
+        session.routeAfterActivation = Self.phoneRoute
+        coordinator.trigger(from: .appIntent)
+        await waitUntil { transcriber.isTranscribing }
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(.routeChanged(Self.glassesRoute, reason: .override))
+        await settle()
+        transcriber.send(.final("A question"))
+        await waitUntil { coordinator.state == .thinking }
+        gateway.send(.delta("Paris is in France."))
+        gateway.send(.audio(AnswerAudio(text: "Paris is in France.", pcm: Data(count: 4))))
+        await waitUntil { coordinator.state == .speaking }
+        await settle()
+        #expect(voice.armedState == .armed)
+        #expect(listener.isListening)
+    }
 }
