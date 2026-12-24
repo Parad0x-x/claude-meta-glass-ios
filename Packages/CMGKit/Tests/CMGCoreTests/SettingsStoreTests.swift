@@ -2,6 +2,8 @@ import CMGCore
 import Foundation
 import Testing
 
+// One at a time: on Linux, `UserDefaults` sometimes loses a value when several suites change at once.
+@Suite(.serialized)
 struct SettingsStoreTests {
     /// Makes a `UserDefaults` that is private to one test, and removes it when the test ends.
     private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
