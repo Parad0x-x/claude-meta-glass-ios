@@ -746,7 +746,7 @@ public final class TurnCoordinator {
         }
         /// Takes the text of the question so far.
         func hear(_ heard: String) {
-            let text = interruption.map { own(heard, after: $0) } ?? heard
+            let text = if let interruption { own(heard, after: interruption) } else { heard }
             guard text != transcript else {
                 return
             }

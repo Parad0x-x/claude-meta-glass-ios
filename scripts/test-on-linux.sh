@@ -47,4 +47,6 @@ for pair in "Package.swift.new Package.swift" "lock.new Sources/os/Lock.swift"; 
     read -r new old <<< "$pair"
     cmp -s "$work/$new" "$work/$old" && rm "$work/$new" || mv "$work/$new" "$work/$old"
 done
-cd "$work" && exec "$swift" test "$@"
+cd "$work"
+"$swift" build -c release # the optimiser finds data races that a test build does not, and the IPA needs it
+exec "$swift" test "$@"
