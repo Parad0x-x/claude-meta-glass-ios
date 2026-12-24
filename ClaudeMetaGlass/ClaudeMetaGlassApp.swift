@@ -2,14 +2,12 @@ import AppIntents
 import CMGAudio
 import CMGCore
 import CMGGateway
+import CMGGlasses
 import CMGSpeech
 import CMGTriggers
 import SwiftUI
 
 /// Entry point of the app. It creates the real parts and hands them to the views.
-///
-/// Milestone 5 adds the toolkit set-up here: `Wearables.configure()` at start
-/// and the URL callback in `.onOpenURL`.
 @main
 struct ClaudeMetaGlassApp: App {
     @State private var composition: AppComposition
@@ -24,6 +22,9 @@ struct ClaudeMetaGlassApp: App {
     var body: some Scene {
         WindowGroup {
             HomeView(composition: composition)
+                .onOpenURL { url in
+                    Task { await composition.camera.open(url) }
+                }
         }
     }
 }
@@ -39,6 +40,7 @@ final class AppComposition {
     let tokens: any TokenStore
     let gateway: any GatewayClient
     let ownership: AudioOwnership
+    let camera: MetaGlassesCamera
     let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
@@ -49,6 +51,8 @@ final class AppComposition {
 
     init() {
         let settings = SettingsStore(defaults: .standard)
+        let camera = MetaGlassesCamera(settings: settings)
+        self.camera = camera
         let tokens = KeychainTokenStore()
         let session = AudioSessionManager(glasses: { settings.glassesRule })
         // One engine plays the cues and records, and its input tap feeds the speech recogniser.
@@ -85,6 +89,7 @@ final class AppComposition {
             // The sound of the answer plays through the same engine as the cues (ADR 0046).
             speaker: AnswerSpeaker(player: engine, systemVoice: SystemSpeaker(locale: { settings.localeIdentifier }), clock: clock),
             gateway: gateway,
+            camera: camera,
             clock: clock,
             locale: { settings.localeIdentifier },
             wantsAnswerAudio: { settings.isPCVoiceOn },
