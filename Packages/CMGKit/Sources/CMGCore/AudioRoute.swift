@@ -75,10 +75,20 @@ public struct AudioRoute: Sendable, Hashable {
         self.outputs = outputs
     }
 
-    /// True when the microphone is a Bluetooth HFP device. With the glasses on,
-    /// this means the app hears the glasses microphone. See "Audio session" in docs/PLAN.md.
+    /// True when the microphone is a Bluetooth HFP device: the glasses or another headset.
     public var hasBluetoothHFPInput: Bool {
         inputs.contains { $0.kind == .bluetoothHFP }
+    }
+
+    /// True when the app hears the glasses microphone. See "Audio session" in docs/PLAN.md.
+    public func usesGlasses(_ glasses: GlassesRule) -> Bool {
+        inputs.contains(where: glasses.matches)
+    }
+
+    /// The Bluetooth HFP microphones that iOS lists or uses now, each one once.
+    public func headsets(among available: [AudioPort]) -> [AudioPort] {
+        let unlisted = inputs.filter { input in !available.contains { $0.id == input.id } }
+        return (available + unlisted).filter { $0.kind == .bluetoothHFP }
     }
 
     /// The inputs for the Home screen, or "none".
@@ -91,21 +101,27 @@ public struct AudioRoute: Sendable, Hashable {
         Self.summary(of: outputs)
     }
 
-    /// The input to prefer when several inputs exist: the first Bluetooth HFP port.
+    /// The input to prefer when several inputs exist: the glasses, or else the first Bluetooth HFP port.
     /// Returns nil when no HFP port is available. Then iOS keeps its own choice.
-    public static func preferredInput(among available: [AudioPort]) -> AudioPort? {
-        available.first { $0.kind == .bluetoothHFP }
+    public static func preferredInput(among available: [AudioPort], glasses: GlassesRule) -> AudioPort? {
+        available.first(where: glasses.matches) ?? available.first { $0.kind == .bluetoothHFP }
     }
 
-    /// The input to ask iOS for, or nil when nothing has to change: the route has an HFP microphone already, or there is none.
+    /// The input to ask iOS for, or nil when nothing has to change: the route has the glasses, or it has another headset
+    /// and the glasses are away, or there is no HFP microphone.
     ///
     /// - Parameter askedFor: The ID of the input that iOS still remembers from the last request. It is not asked for
     ///   again, because every request can cause a route change, and a route change leads here.
-    public func inputToAskFor(among available: [AudioPort], askedFor: String?) -> AudioPort? {
-        guard !hasBluetoothHFPInput, let glasses = Self.preferredInput(among: available), glasses.id != askedFor else {
+    public func inputToAskFor(among available: [AudioPort], askedFor: String?, glasses: GlassesRule) -> AudioPort? {
+        guard
+            !usesGlasses(glasses),
+            let input = Self.preferredInput(among: available, glasses: glasses),
+            glasses.matches(input) || !hasBluetoothHFPInput,
+            input.id != askedFor
+        else {
             return nil
         }
-        return glasses
+        return input
     }
 
     private static func summary(of ports: [AudioPort]) -> String {

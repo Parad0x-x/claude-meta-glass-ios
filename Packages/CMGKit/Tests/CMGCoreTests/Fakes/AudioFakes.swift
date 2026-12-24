@@ -44,9 +44,9 @@ final class FakeAudioSession: AudioSessionManaging {
     var routeNow: AudioRoute = .none
     /// What iOS answers when the app asks for the glasses. Nil: the route did not change since the activation.
     var routeAfterPreferring: AudioRoute?
-    /// If iOS lists the glasses as a microphone. Nil: only when the route uses them.
-    var listsGlasses: Bool?
-    /// When set, `isBluetoothInputAvailable()` waits at this gate, after it has read the answer.
+    /// The Bluetooth microphones that iOS lists. Nil: only the one that the route uses.
+    var listedHeadsets: [AudioPort]?
+    /// When set, `bluetoothInputs()` waits at this gate, after it has read the answer.
     var availabilityGate: Gate?
     /// How often the app asked for the glasses.
     private(set) var preferCount = 0
@@ -106,12 +106,12 @@ final class FakeAudioSession: AudioSessionManaging {
     }
 
     /// Not in the log, as `preferBluetoothInput()`.
-    func isBluetoothInputAvailable() async -> Bool {
-        let isAvailable = listsGlasses ?? (routeAfterPreferring ?? routeAfterActivation).hasBluetoothHFPInput
+    func bluetoothInputs() async -> [AudioPort] {
+        let headsets = (routeAfterPreferring ?? routeAfterActivation).headsets(among: listedHeadsets ?? [])
         if let availabilityGate {
             await availabilityGate.wait()
         }
-        return isAvailable
+        return headsets
     }
 
     /// Not in the log: the app may look for the glasses as often as it likes.

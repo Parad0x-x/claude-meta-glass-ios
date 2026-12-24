@@ -5,6 +5,8 @@ import SwiftUI
 /// See "Milestone 2: Audio path proof" in docs/PLAN.md.
 struct AudioCheckSection: View {
     let audio: AudioCheck
+    /// Tells the glasses from another headset (ADR 0050).
+    let glasses: GlassesRule
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -17,13 +19,14 @@ struct AudioCheckSection: View {
     }
 
     private var routeStatus: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let usesGlasses = audio.route.usesGlasses(glasses)
+        return VStack(alignment: .leading, spacing: 6) {
             Label {
-                Text(audio.route.hasBluetoothHFPInput ? "Glasses microphone in use" : "The glasses are not the microphone")
+                Text(usesGlasses ? "Glasses microphone in use" : "The glasses are not the microphone")
                     .font(.headline)
             } icon: {
-                Image(systemName: audio.route.hasBluetoothHFPInput ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(audio.route.hasBluetoothHFPInput ? .green : .orange)
+                Image(systemName: usesGlasses ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(usesGlasses ? .green : .orange)
             }
             Text("Input: \(audio.route.inputSummary)")
             Text("Output: \(audio.route.outputSummary)")

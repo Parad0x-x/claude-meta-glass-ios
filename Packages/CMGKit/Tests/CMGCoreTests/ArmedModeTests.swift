@@ -14,10 +14,10 @@ struct ArmedModeTests {
         inputs: [AudioPort(id: "mic", name: "iPhone Microphone", kind: .builtInMicrophone)],
         outputs: [AudioPort(id: "receiver", name: "Receiver", kind: .builtInReceiver)]
     )
-    private static let glassesRoute = AudioRoute(
-        inputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)],
-        outputs: [AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)]
-    )
+    private static let glasses = AudioPort(id: "glasses", name: "Ray-Ban Meta", kind: .bluetoothHFP)
+    private static let airPods = AudioPort(id: "airpods", name: "AirPods Pro", kind: .bluetoothHFP)
+    private static let glassesRoute = AudioRoute(inputs: [glasses], outputs: [glasses])
+    private static let airPodsRoute = AudioRoute(inputs: [airPods], outputs: [airPods])
     /// The glasses were folded, so the audio moved to the phone.
     private static let routeLost = AudioSessionEvent.routeChanged(phoneRoute, reason: .oldDeviceUnavailable)
     /// The glasses were unfolded. iOS tells it before it moves to their microphone.
@@ -33,8 +33,15 @@ struct ArmedModeTests {
     private let transcriber: FakeTranscriber
     private let gateway: FakeGateway
     private let clock = TestClock()
+    private let choice = Choice()
     private let voice: VoiceSession
     private let coordinator: TurnCoordinator
+
+    /// What the user chose in Settings.
+    @MainActor
+    private final class Choice {
+        var rule = GlassesRule()
+    }
 
     init() {
         session = FakeAudioSession(log: log, routeAfterActivation: Self.glassesRoute)
@@ -48,6 +55,7 @@ struct ArmedModeTests {
             microphone: microphone,
             ownership: ownership,
             clock: clock,
+            glasses: { [choice] in choice.rule },
             now: { Self.armedAt }
         )
         coordinator = TurnCoordinator(
@@ -725,7 +733,7 @@ struct ArmedModeTests {
     /// iOS lists the glasses first and moves to them a moment later. The engine never runs on the phone in between.
     @Test func armedModeWaitsUntilIOSUsesTheGlasses() async {
         session.routeAfterActivation = Self.phoneRoute
-        session.listsGlasses = true
+        session.listedHeadsets = [Self.glasses]
         let arming = Task { await voice.setArmed(true) }
         await waitUntil { clock.sleeperCount == 1 }
         #expect(log.entries == ["permission", "activate(default, mixed)"])
@@ -741,11 +749,11 @@ struct ArmedModeTests {
 
     @Test func glassesThatGoAwayWhileArmedModeStartsReleaseTheSession() async {
         session.routeAfterActivation = Self.phoneRoute
-        session.listsGlasses = true
+        session.listedHeadsets = [Self.glasses]
         let arming = Task { await voice.setArmed(true) }
         await waitUntil { clock.sleeperCount == 1 }
 
-        session.listsGlasses = false
+        session.listedHeadsets = []
         clock.advance(by: .milliseconds(500))
         await arming.value
 
@@ -758,7 +766,7 @@ struct ArmedModeTests {
     /// iOS lists the glasses but stays on the phone. The app gives up and does not try for ever (ADR 0035).
     @Test func glassesThatIOSNeverUsesStopArmedMode() async {
         session.routeAfterActivation = Self.phoneRoute
-        session.listsGlasses = true
+        session.listedHeadsets = [Self.glasses]
         let arming = Task { await voice.setArmed(true) }
         await passRetryWaits(9)
         await arming.value
@@ -935,6 +943,179 @@ struct ArmedModeTests {
 
         #expect(log.entries == ["permission"])
         #expect(voice.armedState == .off)
+    }
+
+    // MARK: Another headset (ADR 0050)
+
+    @Test func anotherHeadsetDoesNotArm() async {
+        session.routeAfterActivation = Self.airPodsRoute
+
+        await waitForGlasses()
+
+        #expect(log.entries == ["permission"])
+        #expect(voice.otherHeadset == "AirPods Pro")
+        #expect(ownership.owner == nil)
+        #expect(!coordinator.canStartInBackground)
+    }
+
+    /// iOS keeps the phone as the microphone while the AirPods only play music. The user still wants to know what is connected.
+    @Test func anotherHeadsetThatConnectsOrGoesAwayWhileWaitingIsNamed() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        #expect(voice.otherHeadset == nil)
+
+        session.listedHeadsets = [Self.airPods]
+        session.send(.inputsChanged)
+        await waitUntil { voice.otherHeadset == "AirPods Pro" }
+
+        session.listedHeadsets = []
+        session.send(.inputsChanged)
+        await waitUntil { voice.otherHeadset == nil }
+        #expect(voice.armedState == .stopped(.noGlasses))
+        #expect(log.entries == ["permission"])
+    }
+
+    /// The glasses are folded and iOS moves to the AirPods, not to the phone.
+    @Test func anotherHeadsetInPlaceOfTheGlassesReleasesTheMicrophoneUntilTheyAreBack() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+
+        session.routeAfterActivation = Self.airPodsRoute
+        session.send(.routeChanged(Self.airPodsRoute, reason: .oldDeviceUnavailable))
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(entries(after: start) == ["engine.stop", "deactivate"])
+        #expect(voice.otherHeadset == "AirPods Pro")
+
+        // Both are connected now. Armed mode takes the glasses.
+        session.listedHeadsets = [Self.airPods, Self.glasses]
+        session.routeAfterActivation = Self.glassesRoute
+        session.send(.routeChanged(Self.airPodsRoute, reason: .newDeviceAvailable))
+        await waitUntil { voice.armedState == .armed }
+        #expect(entries(after: start).suffix(2) == ["activate(default, mixed)", "engine.keepRunning"])
+        #expect(voice.otherHeadset == nil)
+    }
+
+    /// iOS gives the route to a headset that connects. It still remembers the request for the glasses, so only a new
+    /// activation asks for them again. It comes after 1.5 seconds, because iOS may still be on its way to the glasses.
+    /// The engine never runs on the AirPods in between.
+    @Test func anotherHeadsetThatTakesTheRouteGivesItBackToTheGlasses() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        session.listedHeadsets = [Self.glasses, Self.airPods]
+        session.routeAfterPreferring = Self.airPodsRoute
+
+        session.send(.routeChanged(Self.airPodsRoute, reason: .newDeviceAvailable))
+        await waitUntil { voice.armedState == .starting && clock.sleeperCount == 1 }
+        await passRetryWaits(2)
+        #expect(entries(after: start) == ["engine.stop"])
+        await passRetryWaits(1)
+
+        await waitUntil { voice.armedState == .armed }
+        #expect(entries(after: start) == ["engine.stop", "activate(default, mixed)", "engine.stop", "engine.keepRunning"])
+    }
+
+    @Test func anotherHeadsetThatKeepsTheRouteStopsArmedMode() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        session.listedHeadsets = [Self.glasses, Self.airPods]
+        session.routeAfterActivation = Self.airPodsRoute
+
+        session.send(.routeChanged(Self.airPodsRoute, reason: .newDeviceAvailable))
+        await passRetryWaits(9)
+
+        await waitUntil { ownership.owner == nil }
+        guard case .stopped(.refused) = voice.armedState else {
+            Issue.record("Expected a refusal, got \(voice.armedState)")
+            return
+        }
+        #expect(!entries(after: start).contains("engine.keepRunning"))
+        #expect(log.entries.last == "deactivate")
+    }
+
+    /// The attempts of the app change the route too. Each change must not add another round of attempts.
+    @Test func routeChangesDuringTheAttemptsDoNotAddAttempts() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.airPodsRoute
+        await waitForGlasses()
+        session.listedHeadsets = [Self.airPods, Self.glasses]
+        let start = log.entries.count
+
+        session.send(.routeChanged(Self.airPodsRoute, reason: .newDeviceAvailable))
+        for _ in 0..<9 {
+            await waitUntil { clock.sleeperCount == 1 }
+            session.send(.routeChanged(Self.airPodsRoute, reason: .categoryChange))
+            await settle()
+            await passRetryWaits(1)
+        }
+
+        await waitUntil { ownership.owner == nil }
+        await settle()
+        // The first attempt, and every third one after it.
+        #expect(activations(after: start) == 4)
+        #expect(clock.sleeperCount == 0)
+    }
+
+    /// The talk button works with every microphone (ADR 0044). The listener stays off after it.
+    @Test func aTurnOnAnotherHeadsetWorksAndDoesNotArm() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        session.routeAfterActivation = Self.airPodsRoute
+        await waitForGlasses()
+
+        await startListening()
+        #expect(coordinator.state == .listening)
+        #expect(voice.armedState == .starting)
+        clock.advance(by: .seconds(6))
+        await waitUntil { coordinator.state == .idle }
+
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(log.entries.suffix(2) == ["engine.stop", "deactivate"])
+    }
+
+    @Test func glassesChosenWhileWaitingStartArmedMode() async {
+        let sunnies = AudioPort(id: "sunnies", name: "Sunnies", kind: .bluetoothHFP)
+        session.routeAfterActivation = AudioRoute(inputs: [sunnies], outputs: [sunnies])
+        await waitForGlasses()
+        #expect(voice.otherHeadset == "Sunnies")
+
+        choice.rule = GlassesRule(chosenID: "sunnies")
+        voice.followGlassesChoice()
+
+        await waitUntil { voice.armedState == .armed }
+        #expect(voice.otherHeadset == nil)
+    }
+
+    @Test func choosingOtherGlassesWhileArmedStopsAtOnce() async {
+        let start = await arm()
+
+        choice.rule = GlassesRule(chosenID: "sunnies")
+        voice.followGlassesChoice()
+        #expect(voice.armedState == .starting)
+
+        await waitUntil { voice.armedState == .stopped(.noGlasses) && ownership.owner == nil }
+        #expect(entries(after: start) == ["engine.stop", "deactivate"])
+        #expect(voice.otherHeadset == "Ray-Ban Meta")
+    }
+
+    @Test func choosingGlassesWithArmedModeOffTouchesNothing() async {
+        voice.followGlassesChoice()
+        await settle()
+
+        #expect(log.entries.isEmpty)
+        #expect(voice.armedState == .off)
+    }
+
+    /// The Settings screen shows them.
+    @Test func theConnectedHeadsetsAreTheOnesOfTheSession() async {
+        session.listedHeadsets = [Self.airPods, Self.glasses]
+        #expect(await voice.connectedHeadsets() == [Self.airPods, Self.glasses])
+        #expect(log.entries.isEmpty)
     }
 
     // MARK: A reset of the media services

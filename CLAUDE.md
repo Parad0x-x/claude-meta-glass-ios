@@ -15,14 +15,14 @@ Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio sess
 
 Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. The owner reported its hardware check as good on 2026-12-19. The answer times are not measured yet (steps 15 to 17 of the check): see "Hardware results" in `README.md`.
 
-Milestone 4 (hands-free trigger and background): the code is done. It added armed mode (`VoiceSession`, ADRs 0034, 0035, 0039 and 0040), the App Intent (ADR 0037), the media button trigger (ADR 0041) and one owner of the audio (ADR 0033). Its hardware check is open: see "Milestone 4 hardware check" in `README.md`. Next, after the check: Milestone 5 (glasses toolkit and first photo).
+Milestone 4 (hands-free trigger and background): the code is done. It added armed mode (`VoiceSession`, ADRs 0034, 0035, 0039 and 0040; only the Meta glasses arm it, ADRs 0044 and 0050), the App Intent (ADR 0037), the media button trigger (ADR 0041) and one owner of the audio (ADR 0033). Its hardware check is open: see "Milestone 4 hardware check" in `README.md`. Next, after the check: Milestone 5 (glasses toolkit and first photo).
 
 ## Layout
 
 - `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
 - `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and `Intents/` (`StartListeningIntent` and its Siri phrases).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
   - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
   - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
@@ -41,7 +41,7 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 336 of 495, in seconds. Run it after every change (ADR 0048):
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 360 of 519, in seconds. Run it after every change (ADR 0048):
 
 ```
 wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh

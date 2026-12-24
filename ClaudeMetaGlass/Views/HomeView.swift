@@ -103,7 +103,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(voice.armedState.label(since: voice.armedSince))
                     .font(.headline)
-                if let advice = voice.armedState.advice {
+                if let advice = voice.armedState.advice(otherHeadset: voice.otherHeadset) {
                     Text(advice)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -125,7 +125,7 @@ struct HomeView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            AudioCheckSection(audio: audio)
+            AudioCheckSection(audio: audio, glasses: composition.settings.glassesRule)
                 // The audio check and voice cannot share the audio (ADR 0033).
                 .disabled(composition.ownership.owner == .voice)
         }
@@ -196,14 +196,19 @@ private extension ArmedState {
         }
     }
 
-    /// What the user can do, or nil.
-    var advice: String? {
+    /// What the user can do, or nil. `otherHeadset` is the headset that is connected while armed mode waits for the glasses.
+    func advice(otherHeadset: String?) -> String? {
         switch self {
         case .off, .starting, .armed: nil
         case .paused: "It comes back when the call or the other audio ends. If not, leave the app and open it again."
         case .stopped(.microphoneDenied): "The microphone is not allowed. Allow it in the Settings app."
         case .stopped(.audioInUse): "The audio check uses the audio. Turn it off."
-        case .stopped(.noGlasses): "The microphone is off. It listens again when your glasses connect. If the phone was locked, open the app once."
+        case .stopped(.noGlasses):
+            if let otherHeadset {
+                "Waiting for your glasses. \(otherHeadset) is connected. If these are your glasses, choose them in Settings."
+            } else {
+                "The microphone is off. It listens again when your glasses connect. If the phone was locked, open the app once."
+            }
         case let .stopped(.refused(error)): "Leave the app and open it again to restart it. iOS said: \(error)"
         }
     }

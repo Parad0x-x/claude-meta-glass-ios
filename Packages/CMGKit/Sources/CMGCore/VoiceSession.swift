@@ -23,6 +23,7 @@ public enum ArmedStop: Sendable, Equatable {
     /// The audio check uses the audio (ADR 0033).
     case audioInUse
     /// The glasses are not connected. Armed mode starts by itself when they come back (ADR 0044).
+    /// `VoiceSession.otherHeadset` tells if another headset is there.
     case noGlasses
     /// iOS refused the session or the engine. The text is the system error.
     case refused(String)
@@ -64,6 +65,9 @@ public final class VoiceSession {
     public private(set) var armedState = ArmedState.off
     /// Since when armed mode holds the audio without a break. Nil when the state is not `.armed`.
     public private(set) var armedSince: Date?
+    /// The name of the Bluetooth headset that was there when armed mode last looked for the glasses and did not find them.
+    /// Nil when there was none (ADR 0050).
+    public private(set) var otherHeadset: String?
     /// Called when the user turns armed mode on or off. It follows the switch, not the state: a call does not call it.
     @ObservationIgnored public var onArmedSwitch: (@MainActor (Bool) -> Void)?
 
@@ -72,6 +76,7 @@ public final class VoiceSession {
     @ObservationIgnored private let microphone: any MicrophonePermission
     @ObservationIgnored private let ownership: AudioOwnership
     @ObservationIgnored private let clock: any TurnClock
+    @ObservationIgnored private let glasses: @MainActor () -> GlassesRule
     @ObservationIgnored private let now: @MainActor () -> Date
 
     /// The switch for armed mode.
@@ -88,8 +93,8 @@ public final class VoiceSession {
     @ObservationIgnored private var lossCount = 0
     /// The ID of the microphone that the engine was built for.
     @ObservationIgnored private var microphoneID: String?
-    /// True when the last route that iOS told had the glasses as its microphone.
-    @ObservationIgnored private var isOnGlasses = false
+    /// The last route that iOS told.
+    @ObservationIgnored private var route = AudioRoute.none
     /// How often the route or the list of microphones has changed. An answer of iOS from before a change is old.
     @ObservationIgnored private var routeChangeCount = 0
     /// True after the engine stopped in the middle of its work, until a turn has started it again.
@@ -106,6 +111,7 @@ public final class VoiceSession {
     ///   - engine: The app's one audio engine. It stops before the session is released (ADR 0014).
     ///   - ownership: Who uses the audio. Voice takes it for a turn and for armed mode (ADR 0033).
     ///   - clock: Waits between two attempts.
+    ///   - glasses: Tells which headset is the glasses. It is read for every look, because the user can change it.
     ///   - now: The time for `armedSince`.
     public init(
         session: any AudioSessionManaging,
@@ -113,6 +119,7 @@ public final class VoiceSession {
         microphone: any MicrophonePermission,
         ownership: AudioOwnership,
         clock: any TurnClock,
+        glasses: @escaping @MainActor () -> GlassesRule = { GlassesRule() },
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.session = session
@@ -120,6 +127,7 @@ public final class VoiceSession {
         self.microphone = microphone
         self.ownership = ownership
         self.clock = clock
+        self.glasses = glasses
         self.now = now
         engine.onEngineStopped = { [weak self] in
             self?.engineStopped()
@@ -169,6 +177,20 @@ public final class VoiceSession {
         await requestArming().value
     }
 
+    /// Looks for the glasses again. Call it when the user chose other glasses in Settings.
+    public func followGlassesChoice() {
+        // As after a route change: the headset in use may not count any more.
+        noteMicrophone(of: route)
+        if !isTurnRunning {
+            requestArming()
+        }
+    }
+
+    /// The Bluetooth headsets with a microphone that are there now, for the list in Settings.
+    public func connectedHeadsets() async -> [AudioPort] {
+        await session.bluetoothInputs()
+    }
+
     /// True when a turn can start without opening the app: the session is active, or it comes back by itself.
     var canStartInBackground: Bool {
         armedState == .armed || armedState == .paused
@@ -208,7 +230,9 @@ public final class VoiceSession {
                 // Only a device that connects is worth another try. The app's own attempts change the route too, and
                 // following those would try for ever.
                 requestArming()
-            } else {
+            } else if armings.isEmpty {
+                // One that waits or runs sees the change itself. Its own attempts change the route too, and each change
+                // would add another round of attempts.
                 keepArmed()
             }
             if case let .routeChanged(route, _) = event {
@@ -377,7 +401,7 @@ public final class VoiceSession {
             do {
                 try await self.takeSession(startsEngine: false)
                 if self.isOn {
-                    // A turn may use the phone. Armed mode then follows at its end, when the glasses are there.
+                    // A turn may use the phone or another headset. Armed mode then follows at its end, when the glasses are there.
                     self.setState(self.isOnGlasses ? .armed : .starting)
                 }
                 return .success(())
@@ -536,33 +560,49 @@ public final class VoiceSession {
     /// Without the glasses armed mode is not armed any more, also while a turn runs. The wake phrase listener then stops at
     /// once, before the app has looked for the glasses again (ADR 0044).
     private func noteMicrophone(of route: AudioRoute) {
-        isOnGlasses = route.hasBluetoothHFPInput
+        self.route = route
         if !isOnGlasses, armedState == .armed {
             setState(.starting)
         }
     }
 
+    /// True when iOS uses the microphone of the glasses. Glasses that iOS only lists do not count (ADR 0050).
+    private var isOnGlasses: Bool {
+        route.usesGlasses(glasses())
+    }
+
+    /// Looks for the glasses, and notes which other headset is there without them.
+    private func areGlassesThere() async -> Bool {
+        let headsets = await session.bluetoothInputs()
+        let areThere = headsets.contains(where: glasses().matches)
+        otherHeadset = areThere ? nil : headsets.first?.name
+        return areThere
+    }
+
     /// Activates the session when it is not active, and starts the engine when asked to. After an engine that did not
-    /// start, it activates the session again: iOS may have taken it away with no event (ADR 0043).
+    /// start, it activates the session again: iOS may have taken it away with no event (ADR 0043). It does the same while
+    /// another headset keeps the route, because only an activation asks again for glasses that iOS was asked for before (ADR 0050).
     /// The engine starts only on the glasses microphone, and nothing is tried while they are away (ADR 0044).
     /// Throws the last error after the last attempt, or `CancellationError` when the task is cancelled while it waits.
     private func takeSession(startsEngine: Bool) async throws {
         var attempt = 1
-        var hasEngineFailed = false
+        var activatesAgain = false
         while true {
             do {
-                if startsEngine, await !session.isBluetoothInputAvailable() {
+                if startsEngine, await !areGlassesThere() {
                     throw NoGlassesError()
                 }
-                try await holdSession(.mixed, again: hasEngineFailed)
+                try await holdSession(.mixed, again: activatesAgain)
                 if startsEngine {
                     try Task.checkCancellation()
                     guard isOnGlasses else {
+                        // Not at every attempt: iOS needs a moment to change the route after each request.
+                        activatesAgain = route.hasBluetoothHFPInput && attempt.isMultiple(of: 3)
                         throw OtherMicrophoneError()
                     }
-                    // Stays true only when the next line throws. `isSessionHeld` stays as it is, so that the session
+                    // Counts only when the next line throws. `isSessionHeld` stays as it is, so that the session
                     // is released when every attempt fails.
-                    hasEngineFailed = true
+                    activatesAgain = true
                     try engine.keepRunning()
                 }
                 return

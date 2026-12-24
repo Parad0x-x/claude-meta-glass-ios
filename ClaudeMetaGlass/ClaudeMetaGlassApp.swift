@@ -50,7 +50,7 @@ final class AppComposition {
     init() {
         let settings = SettingsStore(defaults: .standard)
         let tokens = KeychainTokenStore()
-        let session = AudioSessionManager()
+        let session = AudioSessionManager(glasses: { settings.glassesRule })
         // One engine plays the cues and records, and its input tap feeds the speech recogniser.
         let engine = AudioEngineController()
         // The client asks for the address and the token on every request, so a change in Settings applies at once (ADR 0019).
@@ -60,7 +60,14 @@ final class AppComposition {
         let ownership = AudioOwnership()
 
         let clock = SystemTurnClock()
-        let voice = VoiceSession(session: session, engine: engine, microphone: microphone, ownership: ownership, clock: clock)
+        let voice = VoiceSession(
+            session: session,
+            engine: engine,
+            microphone: microphone,
+            ownership: ownership,
+            clock: clock,
+            glasses: { settings.glassesRule }
+        )
 
         wakePhrase = WakePhraseListener(engine: engine, locale: { settings.localeIdentifier })
         self.settings = settings

@@ -108,6 +108,41 @@ struct SettingsStoreTests {
         }
     }
 
+    // MARK: The glasses (ADR 0050)
+
+    private let sunnies = AudioPort(id: "sunnies", name: "Sunnies", kind: .bluetoothHFP)
+    private let airPods = AudioPort(id: "airpods", name: "AirPods Pro", kind: .bluetoothHFP)
+
+    @Test func theGlassesAreKnownByTheirNameUntilTheUserChoosesThem() {
+        withDefaults { defaults in
+            #expect(SettingsStore(defaults: defaults).glasses == nil)
+            #expect(SettingsStore(defaults: defaults).glassesRule == GlassesRule())
+
+            SettingsStore(defaults: defaults).glasses = sunnies
+            #expect(SettingsStore(defaults: defaults).glasses == sunnies)
+            #expect(SettingsStore(defaults: defaults).glassesRule == GlassesRule(chosenID: "sunnies"))
+
+            SettingsStore(defaults: defaults).glasses = nil
+            #expect(SettingsStore(defaults: defaults).glasses == nil)
+            #expect(SettingsStore(defaults: defaults).glassesRule == GlassesRule())
+        }
+    }
+
+    /// A picker shows nothing when its selection is not in its list, so the chosen glasses stay in it while they are away.
+    @Test func theChosenGlassesAreAlwaysInTheList() {
+        withDefaults { defaults in
+            let settings = SettingsStore(defaults: defaults)
+            #expect(settings.glassesChoices(connected: [airPods]) == [airPods])
+
+            settings.glasses = sunnies
+            #expect(settings.glassesChoices(connected: []) == [sunnies])
+            #expect(settings.glassesChoices(connected: [airPods]) == [airPods, sunnies])
+            // With the new name, when the user has renamed them.
+            let renamed = AudioPort(id: "sunnies", name: "Shades", kind: .bluetoothHFP)
+            #expect(settings.glassesChoices(connected: [renamed, airPods]) == [renamed, airPods])
+        }
+    }
+
     @Test func aNewStoreOnTheSameDefaultsSeesTheSavedValues() {
         withDefaults { defaults in
             let first = SettingsStore(defaults: defaults)
