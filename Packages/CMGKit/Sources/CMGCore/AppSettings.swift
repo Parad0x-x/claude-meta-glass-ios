@@ -14,8 +14,8 @@ public protocol TokenStore: Sendable {
     func delete() throws
 }
 
-/// The plain settings of the app: where the gateway is, the language of speech, the glasses, and the switches for armed mode
-/// and the PC voice.
+/// The plain settings of the app: where the gateway is, the language of speech, the wait after the last words, the glasses, and
+/// the switches for armed mode and the PC voice.
 /// It keeps them in `UserDefaults`. It never keeps the token, because that is a secret (see `TokenStore`).
 public final class SettingsStore: @unchecked Sendable {
     private enum Key {
@@ -23,6 +23,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let localeIdentifier = "cmg.localeIdentifier"
         static let armedMode = "cmg.armedMode"
         static let pcVoice = "cmg.pcVoice"
+        static let silenceWait = "cmg.silenceWait"
         static let glassesID = "cmg.glassesID"
         static let glassesName = "cmg.glassesName"
     }
@@ -76,6 +77,23 @@ public final class SettingsStore: @unchecked Sendable {
     public var isPCVoiceOn: Bool {
         get { defaults.object(forKey: Key.pcVoice) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.pcVoice) }
+    }
+
+    /// How long the app waits after the last words before it sends the question, in milliseconds (ADR 0051).
+    public var silenceWait: Int {
+        get {
+            let saved = defaults.object(forKey: Key.silenceWait) as? Int ?? Int(ListeningLimits().silence / .milliseconds(1))
+            return min(max(saved, Self.silenceWaitRange.lowerBound), Self.silenceWaitRange.upperBound)
+        }
+        set { defaults.set(newValue, forKey: Key.silenceWait) }
+    }
+
+    /// The values that the user can choose for `silenceWait`.
+    public static let silenceWaitRange = 1_000 ... 4_000
+
+    /// The limits of the next question. Read them again for every question, because the user can change the wait.
+    public var listeningLimits: ListeningLimits {
+        ListeningLimits(silence: .milliseconds(silenceWait))
     }
 
     /// The headset that the user chose as the glasses (ADR 0050). Nil until then: the app knows the glasses by their name.

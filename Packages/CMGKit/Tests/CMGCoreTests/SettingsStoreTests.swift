@@ -110,6 +110,29 @@ struct SettingsStoreTests {
         }
     }
 
+    // MARK: The wait after the last words (ADR 0051)
+
+    @Test func theWaitIsTheOneOfTheLimitsUntilTheUserChanges() {
+        withDefaults { defaults in
+            #expect(SettingsStore(defaults: defaults).silenceWait == 2_200)
+
+            SettingsStore(defaults: defaults).silenceWait = 3_000
+
+            #expect(SettingsStore(defaults: defaults).silenceWait == 3_000)
+            #expect(SettingsStore(defaults: defaults).listeningLimits.silence == .seconds(3))
+        }
+    }
+
+    @Test func aWaitOutsideTheRangeIsMovedIntoIt() {
+        withDefaults { defaults in
+            let settings = SettingsStore(defaults: defaults)
+            settings.silenceWait = 0
+            #expect(settings.silenceWait == 1_000)
+            settings.silenceWait = 60_000
+            #expect(settings.silenceWait == 4_000)
+        }
+    }
+
     // MARK: The glasses (ADR 0050)
 
     private let sunnies = AudioPort(id: "sunnies", name: "Sunnies", kind: .bluetoothHFP)

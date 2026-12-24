@@ -87,7 +87,8 @@ final class AppComposition {
             gateway: gateway,
             clock: clock,
             locale: { settings.localeIdentifier },
-            wantsAnswerAudio: { settings.isPCVoiceOn }
+            wantsAnswerAudio: { settings.isPCVoiceOn },
+            limits: { settings.listeningLimits }
         )
         observeAudioSession()
         followMediaButton()

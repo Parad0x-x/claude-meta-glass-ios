@@ -3,10 +3,10 @@ import CMGGateway
 import CMGSpeech
 import SwiftUI
 
-/// The Settings screen: gateway address, gateway token, language, PC voice, glasses and armed mode.
+/// The Settings screen: gateway address, gateway token, language, wait after the last words, PC voice, glasses and armed mode.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
-/// The address, the language and the switches go to `SettingsStore` as soon as they change.
+/// The address, the language, the wait and the switches go to `SettingsStore` as soon as they change.
 /// The token goes to the Keychain when the user saves it. The screen never shows the saved token.
 struct SettingsView: View {
     let settings: SettingsStore
@@ -17,6 +17,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var address: String
     @State private var language: String
+    /// In milliseconds.
+    @State private var silenceWait: Int
     @State private var isArmedModeOn: Bool
     @State private var isPCVoiceOn: Bool
     /// The ID of the chosen glasses, or nil for "Automatic".
@@ -36,6 +38,7 @@ struct SettingsView: View {
         self.settings = settings
         self.tokens = tokens
         self.voice = voice
+        _silenceWait = State(initialValue: settings.silenceWait)
         _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
         _isPCVoiceOn = State(initialValue: settings.isPCVoiceOn)
         _glassesID = State(initialValue: settings.glasses?.id)
@@ -56,6 +59,7 @@ struct SettingsView: View {
                 addressSection
                 tokenSection
                 languageSection
+                listeningSection
                 voiceSection
                 glassesSection
                 armedSection
@@ -79,6 +83,9 @@ struct SettingsView: View {
         }
         .onChange(of: language) { _, newLanguage in
             settings.localeIdentifier = newLanguage
+        }
+        .onChange(of: silenceWait) { _, newWait in
+            settings.silenceWait = newWait
         }
         .onChange(of: isPCVoiceOn) { _, isOn in
             settings.isPCVoiceOn = isOn
@@ -148,6 +155,21 @@ struct SettingsView: View {
             } else {
                 Text("Speech recognition does not support this language. Choose another one.")
             }
+        }
+    }
+
+    private var listeningSection: some View {
+        Section {
+            Stepper(value: $silenceWait, in: SettingsStore.silenceWaitRange, step: 200) {
+                LabeledContent("Wait after you stop talking", value: String(format: "%.1f s", Double(silenceWait) / 1_000))
+            }
+        } header: {
+            Text("Listening")
+        } footer: {
+            Text("""
+            How long the app waits before it sends your question. It waits 1.8 seconds longer when your sentence sounds \
+            unfinished. Choose more when it cuts you off, and less when you wait too long for the answer.
+            """)
         }
     }
 
