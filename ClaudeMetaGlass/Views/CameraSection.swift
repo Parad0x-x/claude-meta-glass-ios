@@ -41,6 +41,10 @@ struct CameraSection: View {
                     }
                     .disabled(requesting)
                 }
+                if camera.update != nil {
+                    Text("Your glasses need an update before their camera works.")
+                    Button("Update the glasses") { Task { await camera.openUpdate() } }
+                }
                 if camera.isRegistered && !camera.hasDevice {
                     Text("Put on the glasses and check the Bluetooth connection.")
                 }
@@ -94,6 +98,7 @@ struct CameraSection: View {
                 case .folded: "Unfold your glasses and try again."
                 case .hot: "Let the glasses cool down."
                 case .batteryLow: "Charge the glasses and try again."
+                case .updateNeeded: "Update the glasses and try again."
                 case .timeout: "The glasses did not respond in time."
                 default: "Could not take a picture. Try again."
                 }

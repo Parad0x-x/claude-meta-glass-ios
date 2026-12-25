@@ -16,6 +16,8 @@ Some events ended a look although Meta's toolkit goes on, or before it said why:
 - The device selector can name no device for a moment. Meta's sample only shows that.
 - `stopping`, and `unexpectedError` with "Session ended by device". [Meta explains](https://github.com/meta/meta-wearables-dat-ios/issues/180) that the error with the cause can come after them, and even after `stopped`.
 
+The gateway heard only `failed` when the glasses needed an update, and never the words of the toolkit. An old app on the glasses gives `datAppOnTheGlassesUpdateRequired` once, at a recording. Old firmware gives no error: the toolkit only finds no device, and `compatibility()` of the device says why.
+
 ## Decision
 
 We will give a look its length plus 30 seconds, also the test picture in Settings. The limit ends only the recording: a recording that is complete counts, however long the stop takes.
@@ -24,6 +26,8 @@ We will give a look its length plus 30 seconds, also the test picture in Setting
 
 Only the end of the session or the stream, or an error with a cause, ends a look early. After an end without a cause the app waits half a second for one. Everything else waits until the time limit.
 
+Both updates fail a look with the new `update_needed`, and Settings shows a button that opens the page of the missing update in Meta AI. A failed look carries the words of the toolkit in `detail` of `media`, at most 200 characters.
+
 ## Consequences
 
 - This replaces the 15 seconds in ADR 0056, and in ADR 0058 the `timeout` for a good recording without a confirmation.
@@ -31,4 +35,7 @@ Only the end of the session or the stream, or an error with a cause, ends a look
 - When the glasses never confirm the stop, the answer is spoken after the 10 seconds anyway. The user may not hear it, but the phone shows it, and Settings asks to look at the camera light.
 - Glasses that go away without a word from the session end a look only at the time limit. A route that goes away with them still ends the turn at once ([ADR 0043](0043-music-pauses-only-for-the-answer.md)).
 - The gateway must accept a recording that took as long as this limit: 31 seconds for a photo, 40 for a clip.
+- The gateway must know `detail` before this version of the app is installed: it refuses fields that it does not know.
+- `insufficientSDKVersion` stays `failed`. It means that this app is too old, not the glasses.
+- Meta AI can open a page without an update button ([issue 415](https://github.com/meta/meta-wearables-dat-ios/issues/415)). The app cannot see that.
 - Not chosen: sending the picture without any wait for the stop. It would save a moment in every look, but the usual stop is short.

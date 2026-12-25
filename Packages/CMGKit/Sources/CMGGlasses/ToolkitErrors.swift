@@ -44,6 +44,12 @@ func toolkitErrorText(_ error: any Error) -> String {
         case .internalError: "internalError"
         @unknown default: "PermissionError \(error.rawValue)"
         }
+    case let error as NavigationError:
+        switch error {
+        case .metaAINotInstalled: "metaAINotInstalled"
+        case .notRegistered: "notRegistered"
+        @unknown default: "NavigationError \(error.rawValue)"
+        }
     default: nil
     }
     let text = (error as? any DatError)?.description ?? error.localizedDescription

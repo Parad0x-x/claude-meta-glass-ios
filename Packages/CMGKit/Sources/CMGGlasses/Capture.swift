@@ -139,6 +139,7 @@ func cameraFailure(_ error: any Error) -> CameraFailure {
         case .thermalCritical, .thermalEmergency: return .hot
         case .batteryCritical, .peakPowerShutdown: return .batteryLow
         case .notRegistered: return .permissionDenied
+        case .datAppOnTheGlassesUpdateRequired: return .updateNeeded
         default: return .failed
         }
     }

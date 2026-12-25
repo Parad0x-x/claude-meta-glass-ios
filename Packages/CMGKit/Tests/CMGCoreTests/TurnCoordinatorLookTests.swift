@@ -13,6 +13,7 @@ private final class FakeCamera: GlassesCamera {
     var clock: TestClock?
     /// When set, the camera stays on until the gate opens.
     var offGate: Gate?
+    var recordingError: String?
     private(set) var durations: [Duration] = []
     private(set) var isRecording = false
     let recording = CameraRecording(hevc: Data([1, 2, 3]), duration: .milliseconds(1_040))
@@ -172,11 +173,14 @@ struct TurnCoordinatorLookTests {
     }
 
     @Test func losingReadinessBeforeRecordingSendsAFailure() async {
+        // From an earlier look, so it does not explain this one.
+        camera.recordingError = "thermalHot"
         await ask()
-        camera.problem = CameraProblem(step: .off)
+        camera.problem = CameraProblem(step: .permission, detail: "noDevice")
         askToLook()
         await waitUntil { gateway.requests.count == 2 }
-        #expect(gateway.requests.last?.media?.error != nil)
+        #expect(gateway.requests.last?.media?.error == "failed")
+        #expect(gateway.requests.last?.media?.detail == "noDevice")
         #expect(gateway.requests.last?.cameraProblem == nil)
         #expect(camera.durations.isEmpty)
     }
@@ -184,10 +188,11 @@ struct TurnCoordinatorLookTests {
     @Test(arguments: CameraFailure.allCases)
     func aCameraFailureGoesBackToTheGateway(failure: CameraFailure) async {
         camera.failure = failure
+        camera.recordingError = "The words of Meta"
         await ask()
         askToLook()
         await waitUntil { gateway.requests.count == 2 }
-        #expect(gateway.requests.last?.media == TurnMedia(kind: .photo, result: .failure(failure)))
+        #expect(gateway.requests.last?.media == TurnMedia(kind: .photo, result: .failure(failure), detail: "The words of Meta"))
         gateway.send(.delta("I can't look."))
         done("end_turn")
         await waitUntil { coordinator.state == .listening }

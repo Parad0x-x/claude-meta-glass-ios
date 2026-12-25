@@ -81,6 +81,18 @@ struct GatewayModelsTests {
         #expect(sent == ["kind": "photo", "error": failure.rawValue])
     }
 
+    @Test func aFailureCanSayWhy() throws {
+        #expect(CameraFailure.updateNeeded.rawValue == "update_needed")
+        let long = String(repeating: "e\u{301}", count: 150)
+        #expect(TurnMedia(kind: .photo, result: .failure(.failed), detail: long).detail?.unicodeScalars.count == 200)
+        let data = try JSONEncoder().encode(TurnMedia(kind: .clip, result: .failure(.updateNeeded), detail: "Update the glasses"))
+        let sent = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+        #expect(sent == ["kind": "clip", "error": "update_needed", "detail": "Update the glasses"])
+        // The gateway takes a reason only for a failure.
+        let recording = CameraRecording(hevc: Data([1]), duration: .seconds(1))
+        #expect(TurnMedia(kind: .photo, result: .success(recording), detail: "old").detail == nil)
+    }
+
     @Test func gatewayErrorCodesUseTheGatewayNames() {
         #expect(GatewayError.Code.badRequest.rawValue == "bad_request")
         #expect(GatewayError.Code.payloadTooLarge.rawValue == "payload_too_large")

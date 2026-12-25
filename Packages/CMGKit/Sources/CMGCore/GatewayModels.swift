@@ -18,7 +18,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let camera: Bool?
     /// Why the camera is not offered, so the gateway can say what to do (ADR 0059).
     public let cameraProblem: CameraProblem.Step?
-    /// The reason of `cameraProblem`. The gateway takes at most 200 characters.
+    /// The reason of `cameraProblem`.
     public let cameraDetail: String?
     public let media: TurnMedia?
 
@@ -33,8 +33,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         self.camera = camera && media == nil ? true : nil
         let problem = camera || media != nil ? nil : cameraProblem
         self.cameraProblem = problem?.step
-        // The gateway counts Unicode scalars, not the letters on the screen.
-        cameraDetail = problem?.detail.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(200))) }
+        cameraDetail = problem?.detail.map(shortDetail)
         self.media = media
     }
 
@@ -50,6 +49,11 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     }
 }
 
+/// The gateway takes at most 200 characters, and it counts Unicode scalars, not the letters on the screen.
+private func shortDetail(_ text: String) -> String {
+    String(String.UnicodeScalarView(text.unicodeScalars.prefix(200)))
+}
+
 /// The result of one look. JSONEncoder writes the recording as base64 and leaves out nil fields.
 public struct TurnMedia: Sendable, Equatable, Encodable {
     public let kind: LookRequest.Kind
@@ -57,8 +61,10 @@ public struct TurnMedia: Sendable, Equatable, Encodable {
     public let durationMilliseconds: Int?
     public let data: Data?
     public let error: String?
+    /// The reason of `error`.
+    public let detail: String?
 
-    public init(kind: LookRequest.Kind, result: Result<CameraRecording, CameraFailure>) {
+    public init(kind: LookRequest.Kind, result: Result<CameraRecording, CameraFailure>, detail: String? = nil) {
         self.kind = kind
         switch result {
         case let .success(recording):
@@ -66,16 +72,18 @@ public struct TurnMedia: Sendable, Equatable, Encodable {
             durationMilliseconds = Int((recording.duration / .milliseconds(1)).rounded())
             data = recording.hevc
             error = nil
+            self.detail = nil
         case let .failure(failure):
             format = nil
             durationMilliseconds = nil
             data = nil
             error = failure.rawValue
+            self.detail = detail.map(shortDetail)
         }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case kind, format, data, error
+        case kind, format, data, error, detail
         case durationMilliseconds = "duration_ms"
     }
 }

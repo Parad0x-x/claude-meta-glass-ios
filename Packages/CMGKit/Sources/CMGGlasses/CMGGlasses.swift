@@ -19,8 +19,16 @@ public final class MetaGlassesCamera: GlassesCamera {
     public var problem: CameraProblem? { setup.problem }
     public var isRegistered: Bool { setup.isRegistered }
     public private(set) var hasDevice = false
-    /// Why the last recording failed.
+    public enum Update: Sendable {
+        /// Meta's app on the glasses. Only a recording finds out.
+        case app
+        case firmware
+    }
+
+    /// The update that the glasses need before the camera works.
+    public private(set) var update: Update?
     private var lastError: String?
+    public var recordingError: String? { lastError }
     public var detail: String? { problem?.detail ?? lastError }
     public private(set) var firstPictureTime: Duration?
     public var isRecording: Bool { capture != nil }
@@ -50,6 +58,7 @@ public final class MetaGlassesCamera: GlassesCamera {
 
     private func configure() {
         lastError = nil
+        update = nil
         guard enabled else {
             for task in observers { task.cancel() }
             observers.removeAll()
@@ -106,6 +115,7 @@ public final class MetaGlassesCamera: GlassesCamera {
             capture?.interrupt(.permissionDenied)
             return
         }
+        checkFirmware()
         let check = setup.beginCheck()
         do {
             let status = try await kit.checkPermissionStatus(.camera)
@@ -121,6 +131,28 @@ public final class MetaGlassesCamera: GlassesCamera {
                 await self?.refresh()
             }
         }
+    }
+
+    /// Old firmware gives no error of its own: the toolkit only finds no device.
+    private func checkFirmware() {
+        let kit = Wearables.shared
+        let devices = selector?.activeDevice.map { [$0] } ?? kit.devices
+        if devices.contains(where: { kit.deviceForIdentifier($0)?.compatibility() == .deviceUpdateRequired }) {
+            update = .firmware
+        } else if update == .firmware {
+            update = nil
+        }
+    }
+
+    /// Opens the page of the missing update in Meta AI.
+    public func openUpdate() async {
+        do {
+            switch update {
+            case .app: try await Wearables.shared.openDATGlassesAppUpdate()
+            case .firmware: try await Wearables.shared.openFirmwareUpdate()
+            case nil: return
+            }
+        } catch { lastError = toolkitErrorText(error) }
     }
 
     public func nextStep() async {
@@ -164,6 +196,7 @@ public final class MetaGlassesCamera: GlassesCamera {
         guard duration > .zero else { throw CameraFailure.failed }
         firstPictureTime = nil
         lastError = nil
+        update = nil
         do {
             let current = try Capture(selector: selector)
             capture = current
@@ -196,7 +229,12 @@ public final class MetaGlassesCamera: GlassesCamera {
         } catch {
             if error is CancellationError { throw error }
             if !(error is CameraFailure) { lastError = toolkitErrorText(error) }
-            let failure = cameraFailure(error)
+            var failure = cameraFailure(error)
+            if failure == .updateNeeded { update = .app }
+            if failure == .notConnected {
+                checkFirmware()
+                if update == .firmware { failure = .updateNeeded }
+            }
             if failure == .permissionDenied {
                 setup.permissionRefused()
                 // The toolkit knows which step is missing now.

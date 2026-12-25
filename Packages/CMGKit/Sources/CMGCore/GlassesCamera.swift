@@ -35,6 +35,8 @@ public enum CameraFailure: String, Error, Sendable, CaseIterable {
     case folded
     case hot
     case batteryLow = "battery_low"
+    /// The software of the glasses is too old for the camera.
+    case updateNeeded = "update_needed"
     case timeout
     case failed
 }
@@ -52,6 +54,9 @@ public protocol GlassesCamera: AnyObject {
     /// A cancel after the last picture changes nothing: the recording is complete (ADR 0060).
     /// It has no time limit of its own: the caller cancels it after `duration` and `cameraStartLimit`.
     func record(for duration: Duration) async throws -> CameraRecording
+
+    /// Why the last recording failed, in the words of Meta's toolkit when it gave a reason.
+    var recordingError: String? { get }
 
     /// Returns when the camera is off, or after 10 seconds. The glasses play no sound of the app while the camera runs.
     func waitUntilOff() async

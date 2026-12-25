@@ -142,6 +142,34 @@ struct CameraTests {
         }
     }
 
+    @Test func anOldAppOnTheGlassesNeedsAnUpdate() async throws {
+        try await withGlasses { camera, glasses in
+            glasses.services.setDATAppUpdateRequirementEnabled(true)
+            await #expect(throws: CameraFailure.updateNeeded) { try await record(camera) }
+            #expect(camera.update == .app)
+            #expect(camera.recordingError != nil)
+            glasses.services.setDATAppUpdateRequirementEnabled(false)
+            _ = try await record(camera)
+            #expect(camera.update == nil)
+        }
+    }
+
+    @Test func oldFirmwareNeedsAnUpdate() async throws {
+        try await withGlasses { camera, glasses in
+            glasses.powerOff()
+            glasses.services.setFirmwareUpdateRequirementEnabled(true)
+            glasses.powerOn()
+            glasses.unfold()
+            glasses.don()
+            for _ in 0..<100 where camera.update == nil {
+                await camera.refresh()
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(camera.update == .firmware)
+            await #expect(throws: CameraFailure.updateNeeded) { try await record(camera) }
+        }
+    }
+
     @Test func cancelAfterFirstPictureAndStartAgain() async throws {
         try await withGlasses { camera, _ in
             let task = Task { try await camera.record(for: .seconds(10)) }

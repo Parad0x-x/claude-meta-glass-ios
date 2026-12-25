@@ -535,6 +535,7 @@ public final class TurnCoordinator {
                     listenOverAnswer(false)
                     willStartCapture?()
                     state = .capturing
+                    let missing = camera?.problem
                     let result = await record(for: look.duration)
                     guard !Task.isCancelled else { return nil }
 
@@ -545,7 +546,10 @@ public final class TurnCoordinator {
                     state = .thinking
                     let next = TurnRequest(
                         sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio,
-                        media: TurnMedia(kind: look.kind, result: result)
+                        media: TurnMedia(
+                            kind: look.kind, result: result,
+                            detail: missing == nil ? camera?.recordingError : missing?.detail
+                        )
                     )
                     // The request goes out now. Its answer waits in the stream, because the glasses would not play it (ADR 0060).
                     let answer = gateway.startTurn(next)
