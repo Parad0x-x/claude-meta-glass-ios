@@ -1165,6 +1165,138 @@ struct ArmedModeTests {
 
     // MARK: Starting in the background
 
+    /// Lets `count` waits for the glasses pass.
+    private func passLooks(_ count: Int) async {
+        for _ in 0..<count {
+            await waitUntil { clock.sleeperCount == 1 }
+            clock.advance(by: .seconds(1))
+            await waitUntil { clock.sleeperCount == 0 }
+        }
+    }
+
+    @Test func anIntentArmsWithNoScreen() async {
+        #expect(await voice.armWithoutScreen() == .armed)
+        #expect(log.entries == ["permission", "activate(default, mixed)", "engine.keepRunning"])
+
+        // Bluetooth can connect again while it listens.
+        #expect(await voice.armWithoutScreen() == .armed)
+        #expect(log.entries.count == 3)
+    }
+
+    @Test func anIntentWaitsForGlassesThatIOSListsLater() async {
+        session.listedHeadsets = []
+        session.routeAfterActivation = Self.phoneRoute
+        let intent = Task { await voice.armWithoutScreen() }
+        await passLooks(3)
+        await waitUntil { clock.sleeperCount == 1 }
+        #expect(voice.armedState == .stopped(.noGlasses))
+        #expect(activations(after: 0) == 0)
+
+        session.listedHeadsets = nil
+        session.routeAfterActivation = Self.glassesRoute
+        await passLooks(1)
+
+        #expect(await intent.value == .armed)
+        #expect(activations(after: 0) == 1)
+    }
+
+    @Test func anIntentWithNoGlassesStopsLooking() async {
+        session.routeAfterActivation = Self.airPodsRoute
+        let intent = Task { await voice.armWithoutScreen(looks: 3) }
+        await passLooks(2)
+
+        #expect(await intent.value == .stopped(.noGlasses))
+        #expect(voice.otherHeadset == Self.airPods.name)
+        #expect(activations(after: 0) == 0)
+        #expect(ownership.owner == nil)
+    }
+
+    /// iOS refuses the app until its intent runs.
+    @Test func anIntentTriesAgainAfterARefusalFromBefore() async {
+        session.activationError = Self.refusal
+        let early = Task { await voice.setArmed(true) }
+        await waitUntil { clock.sleeperCount == 1 }
+        let intent = Task { await voice.armWithoutScreen() }
+        await passRetryWaits(8)
+        await waitUntil { clock.sleeperCount == 1 }
+        clock.advance(by: .milliseconds(500))
+        await early.value
+        session.activationError = nil
+        await waitUntil { voice.armedState == .armed || clock.sleeperCount == 1 }
+        if clock.sleeperCount == 1 {
+            await passRetryWaits(1)
+        }
+
+        #expect(await intent.value == .armed)
+    }
+
+    @Test func anIntentThatIOSRefusesReturnsTheRefusal() async {
+        session.activationError = Self.refusal
+        let intent = Task { await voice.armWithoutScreen() }
+        await passRetryWaits(9)
+
+        #expect(await intent.value == .stopped(.refused(String(describing: Self.refusal))))
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func anIntentDoesNotUndoTheSwitch() async {
+        session.listedHeadsets = []
+        session.routeAfterActivation = Self.phoneRoute
+        let intent = Task { await voice.armWithoutScreen() }
+        await waitUntil { clock.sleeperCount == 1 }
+
+        await voice.setArmed(false)
+        session.listedHeadsets = nil
+        session.routeAfterActivation = Self.glassesRoute
+        await passLooks(1)
+
+        #expect(await intent.value == .off)
+        #expect(activations(after: 0) == 0)
+    }
+
+    @Test func anIntentDuringACallLeavesItToTheEndOfTheCall() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+
+        let intent = Task { await voice.armWithoutScreen() }
+        await passLooks(2)
+        await waitUntil { clock.sleeperCount == 1 }
+        #expect(voice.armedState == .paused)
+        #expect(activations(after: start) == 0)
+
+        session.send(.interruptionEnded(shouldResume: true))
+        await waitUntil { voice.armedState == .armed }
+        await passLooks(1)
+        #expect(await intent.value == .armed)
+    }
+
+    @Test func anIntentDuringATurnOnThePhoneArmsAtItsEnd() async {
+        session.routeAfterActivation = Self.phoneRoute
+        await waitForGlasses()
+        await startListening()
+
+        #expect(await voice.armWithoutScreen() == .starting)
+
+        session.routeAfterActivation = Self.glassesRoute
+        session.routeAfterPreferring = Self.glassesRoute
+        coordinator.trigger()
+        await waitUntil { voice.armedState == .armed }
+    }
+
+    @Test func theStateCallbackFollowsEveryChange() async {
+        var states: [ArmedState] = []
+        voice.onArmedState = { states.append($0) }
+
+        await voice.setArmed(true)
+        await voice.setArmed(true)
+        await voice.setArmed(false)
+
+        #expect(states == [.starting, .armed, .off])
+    }
+
     @Test func canStartInBackgroundFollowsTheTurnAndTheArmedState() async {
         let observer = observe()
         defer { observer.cancel() }

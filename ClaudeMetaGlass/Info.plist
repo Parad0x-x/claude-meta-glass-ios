@@ -66,6 +66,8 @@
 	<string>Claude Meta Glass listens through the microphone of your glasses to hear your questions.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Claude Meta Glass turns what you say through your glasses into text on the phone.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

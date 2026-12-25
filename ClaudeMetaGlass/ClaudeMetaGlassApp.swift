@@ -17,6 +17,7 @@ struct ClaudeMetaGlassApp: App {
         _composition = State(initialValue: composition)
         // iOS can start the app only to run the intent, with no screen. So the coordinator is registered here, not in a view.
         AppDependencyManager.shared.add(dependency: composition.coordinator)
+        AppDependencyManager.shared.add(dependency: composition)
     }
 
     var body: some Scene {
@@ -46,6 +47,7 @@ final class AppComposition {
     let coordinator: TurnCoordinator
     /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
     private let mediaButton = RemoteCommandTrigger()
+    private let listeningActivity = ListeningActivity()
     /// "Hey Aternis". It listens only while armed mode holds the glasses microphone and no turn runs (ADR 0044).
     let wakePhrase: WakePhraseListener
 
@@ -97,6 +99,7 @@ final class AppComposition {
         )
         observeAudioSession()
         followMediaButton()
+        voice.onArmedState = { [listeningActivity] in listeningActivity.follow($0) }
         followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator, interruptsByTalking: { settings.interruptsByTalking })
     }
 
@@ -125,6 +128,20 @@ final class AppComposition {
                 coordinator.trigger(from: kind)
             }
         }
+    }
+
+    /// Turns armed mode on for `StartArmedIntent`, which can run with no screen (ADR 0061).
+    func armWithoutScreen() async throws -> ArmedState {
+        do {
+            // Also when armed mode has the audio already: iOS wants an activity for as long as the app records.
+            try listeningActivity.start()
+        } catch {
+            throw StartArmedError.noLiveActivity
+        }
+        settings.isArmedModeOn = true
+        let state = await voice.armWithoutScreen()
+        listeningActivity.finish(state)
+        return state
     }
 
     /// Starts armed mode when the setting is on, or starts it again after it lost the audio. Music goes on (ADR 0043).

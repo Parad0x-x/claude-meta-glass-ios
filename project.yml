@@ -42,6 +42,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
+      - target: ClaudeMetaGlassWidget
       - package: CMGKit
         products:
           - CMGCore
@@ -50,6 +51,24 @@ targets:
           - CMGGateway
           - CMGTriggers
           - CMGGlasses
+
+  # Draws the Live Activity. iOS asks for an extension for that (ADR 0061).
+  ClaudeMetaGlassWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ClaudeMetaGlassWidget
+      - path: ClaudeMetaGlass/Intents/ListeningAttributes.swift
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    settings:
+      base:
+        INFOPLIST_FILE: ClaudeMetaGlassWidget/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: $(CMG_BUNDLE_ID).widget
+        DEVELOPMENT_TEAM: $(CMG_DEVELOPMENT_TEAM)
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
 
   ClaudeMetaGlassTests:
     type: bundle.unit-test

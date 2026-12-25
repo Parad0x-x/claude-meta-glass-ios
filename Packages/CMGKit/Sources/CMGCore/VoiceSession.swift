@@ -68,6 +68,8 @@ public final class VoiceSession {
     /// The name of the Bluetooth headset that was there when armed mode last looked for the glasses and did not find them.
     /// Nil when there was none (ADR 0050).
     public private(set) var otherHeadset: String?
+    /// Called after every change of `armedState`.
+    @ObservationIgnored public var onArmedState: (@MainActor (ArmedState) -> Void)?
     /// Called when the user turns armed mode on or off. It follows the switch, not the state: a call does not call it.
     @ObservationIgnored public var onArmedSwitch: (@MainActor (Bool) -> Void)?
 
@@ -175,6 +177,40 @@ public final class VoiceSession {
         }
         isInterrupted = false
         await requestArming().value
+    }
+
+    /// Turns armed mode on for an intent that may record without the screen, and returns what came of it (ADR 0061).
+    ///
+    /// iOS can run that intent the moment the glasses connect, and lists their microphone only a little later. Afterwards iOS may
+    /// suspend the app, and then nothing looks again. So this looks once a second, `looks` times. With the attempts before and after
+    /// that it stays under 20 seconds: iOS does not let an intent run for long.
+    public func armWithoutScreen(looks: Int = 8) async -> ArmedState {
+        // An attempt from before the intent may still run, and iOS may have refused it for that reason.
+        await lastChange?.value
+        if !isOn {
+            await setArmed(true)
+        } else if case .stopped = armedState, isTurnRunning {
+            // The turn has the audio, for example with the microphone of the phone. Armed mode follows at its end.
+            setState(.starting)
+        } else if armedState != .paused {
+            // During a call iOS refuses, and the end of the call arms again.
+            await rearmIfNeeded()
+        }
+        for _ in 1..<looks {
+            // The user can turn armed mode off meanwhile.
+            guard armedState == .stopped(.noGlasses) || armedState == .paused else {
+                break
+            }
+            do {
+                try await clock.sleep(for: .seconds(1))
+            } catch {
+                break
+            }
+            if armedState == .stopped(.noGlasses) {
+                await rearmIfNeeded()
+            }
+        }
+        return armedState
     }
 
     /// Looks for the glasses again. Call it when the user chose other glasses in Settings.
@@ -357,6 +393,7 @@ public final class VoiceSession {
         }
         if armedState != state {
             armedState = state
+            onArmedState?(state)
         }
     }
 

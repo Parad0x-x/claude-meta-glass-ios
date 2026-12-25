@@ -214,7 +214,7 @@ private extension ArmedState {
             if let otherHeadset {
                 "Waiting for your glasses. \(otherHeadset) is connected. If these are your glasses, choose them in Settings."
             } else {
-                "The microphone is off. It listens again when your glasses connect. If the phone was locked, open the app once."
+                "The microphone is off. It listens again when your glasses connect. If the phone was locked, run the shortcut \"Listen\" or open the app once."
             }
         case let .stopped(.refused(error)): "Leave the app and open it again to restart it. iOS said: \(error)"
         }

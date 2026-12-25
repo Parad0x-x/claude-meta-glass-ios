@@ -68,3 +68,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0058](0058-keep-stopping-a-camera-that-does-not-confirm.md) | Keep stopping a camera that does not confirm | Accepted |
 | [0059](0059-say-which-camera-step-is-missing.md) | Say which camera step is missing, on the phone and to the gateway | Accepted |
 | [0060](0060-give-the-camera-time-and-keep-its-picture.md) | Give the camera time, and keep its picture | Accepted |
+| [0061](0061-arm-without-opening-the-app.md) | Arm without opening the app | Accepted |

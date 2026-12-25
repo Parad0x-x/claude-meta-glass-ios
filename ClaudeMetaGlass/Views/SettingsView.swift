@@ -222,6 +222,9 @@ struct SettingsView: View {
             iOS shows the orange microphone dot, and the battery drains faster. Music of other apps goes on, but \
             the glasses play it at phone call quality. It pauses while Claude answers. Without the glasses the \
             microphone is off.
+
+            To start it without opening the app: in Shortcuts, Automation, choose Bluetooth and your glasses, then "Run Immediately" \
+            and the action "Listen for Hey Aternis".
             """)
         }
     }

@@ -13,5 +13,13 @@ struct ClaudeMetaGlassShortcuts: AppShortcutsProvider {
             shortTitle: "Talk",
             systemImageName: "eyeglasses"
         )
+        if #available(iOS 26.0, *) {
+            AppShortcut(
+                intent: StartArmedIntent(),
+                phrases: ["Start listening with \(.applicationName)"],
+                shortTitle: "Listen",
+                systemImageName: "mic"
+            )
+        }
     }
 }

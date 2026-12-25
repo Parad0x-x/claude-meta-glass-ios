@@ -376,6 +376,17 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 13. With the phone locked, fold the glasses. Wait 10 seconds, unfold them and put them on. Use the trigger and ask a short question.
     - The expected result is not known. Without the glasses the app releases the microphone, and iOS then probably suspends it ([ADR 0044](docs/adr/0044-listen-only-while-the-glasses-are-connected.md)). If the trigger asks to unlock, open the app, wait for "Hey Aternis: listening", and try again. Write down if you had to open the app.
 
+Now without opening the app ([ADR 0061](docs/adr/0061-arm-without-opening-the-app.md), iOS 26 or later). In the Shortcuts app: Automation, New Automation, Bluetooth, choose your glasses, "Is Connected", "Run Immediately". Next, choose the action "Listen for Hey Aternis" of Claude Meta Glass. If the automation has a switch "Allow Running When Locked", turn it on.
+
+13a. Open the app once and close it. Fold the glasses and lock the phone. Wait one minute, unfold the glasses and put them on. Wait 15 seconds and say "Hey Aternis".
+    - Expected: the Lock Screen shows "Listening for "Hey Aternis"", and you hear the start sound. If not, write down what the phone shows. Then unlock it, run "Listen" by hand in the Shortcuts app, and write down if that works.
+13b. Fold the glasses.
+    - Expected, within a few seconds: "Listening" goes away.
+13c. Swipe the app away in the app switcher, lock the phone, and unfold the glasses.
+    - Expected: the same as in step 13a. Do the same after a restart of the phone, when you have unlocked it once.
+13d. Leave the glasses on for more than 8 hours, or as long as their battery allows.
+    - The expected result is not known: iOS ends the Live Activity after 8 hours. Write down if "Hey Aternis" still works.
+
 ### E. Calls
 
 14. With the phone locked, use the trigger and ask for a long answer. Call the iPhone from the second phone while the voice speaks. Answer the call, then end it.
@@ -469,6 +480,9 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
+| "Listen for Hey Aternis" in a Bluetooth automation arms the app: phone unlocked, phone locked, after the app was swiped away, after a restart | 4 | Not tested yet |
+| "Listen for Hey Aternis" from the Action Button, phone locked | 4 | Not tested yet |
+| Armed mode goes on after iOS ended the Live Activity (8 hours) | 4 | Not tested yet |
 | With the app on the screen, folded glasses show "waiting for glasses" and unfolded ones "listening" with no tap, and "Hey Aternis" is heard through them | 4 | Not tested yet |
 | With only AirPods connected, armed mode waits for the glasses and names the AirPods, and "Talk" works through them | 4 | Not tested yet |
 | With the AirPods and the glasses connected, does iOS give the microphone to the glasses? Also when the AirPods connect last? | 4 | Not tested yet |
