@@ -104,7 +104,24 @@ public final class MetaGlassesCamera: GlassesCamera {
         ]
     }
 
+    /// Nothing tells the app when the glasses can be asked again, so it tries until it gets an answer.
+    /// Each pause is twice as long, because glasses in their case can stay away all day (ADR 0060).
     public func refresh() async {
+        await check()
+        retry?.cancel()
+        guard setup.needsAnotherCheck else { return }
+        retry = Task { [weak self] in
+            var pause = Duration.seconds(10)
+            while true {
+                try await Task.sleep(for: pause)
+                guard let self, setup.needsAnotherCheck else { return }
+                if !isRecording { await check() }
+                pause = min(pause * 2, .seconds(300))
+            }
+        }
+    }
+
+    private func check() async {
         guard enabled else { return }
         // The toolkit did not start. When it does now, its observers come back here.
         guard selector != nil else { return configure() }
@@ -122,14 +139,9 @@ public final class MetaGlassesCamera: GlassesCamera {
             setup.checkAnswered(check, isAllowed: status == .granted)
             if !isReady { capture?.interrupt(.permissionDenied) }
         } catch {
+            // A newer check took its place.
+            guard !Task.isCancelled else { return }
             setup.checkFailed(check, error: toolkitErrorText(error))
-            guard !isReady else { return }
-            // Nothing tells the app when the glasses can be asked again, so it tries until it gets an answer.
-            retry?.cancel()
-            retry = Task { [weak self] in
-                try await Task.sleep(for: .seconds(10))
-                await self?.refresh()
-            }
         }
     }
 

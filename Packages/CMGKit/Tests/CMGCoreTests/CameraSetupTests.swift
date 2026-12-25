@@ -60,6 +60,31 @@ struct CameraSetupTests {
         #expect(setup.problem == nil)
     }
 
+    @Test func onlyAMissingAnswerNeedsAnotherCheck() {
+        var setup = registered()
+        #expect(!setup.needsAnotherCheck)
+        let older = setup.beginCheck()
+        setup.checkFailed(setup.beginCheck(), error: "noDevice")
+        #expect(setup.needsAnotherCheck)
+        var off = setup
+        off.turn(on: false)
+        #expect(!off.needsAnotherCheck)
+        off.turn(on: true)
+        #expect(!off.needsAnotherCheck)
+        var unknown = setup
+        unknown.registrationChanged(isRegistered: false)
+        #expect(!unknown.needsAnotherCheck)
+        for isAllowed in [true, false] {
+            var answered = setup
+            answered.checkAnswered(answered.beginCheck(), isAllowed: isAllowed)
+            answered.checkFailed(older, error: "noDevice")
+            #expect(!answered.needsAnotherCheck)
+        }
+        var allowed = ready()
+        allowed.checkFailed(allowed.beginCheck(), error: "noDevice")
+        #expect(!allowed.needsAnotherCheck)
+    }
+
     @Test func anOlderCheckDoesNotReplaceANewerAnswer() {
         var setup = registered()
         let first = setup.beginCheck()

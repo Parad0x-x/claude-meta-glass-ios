@@ -18,6 +18,8 @@ Some events ended a look although Meta's toolkit goes on, or before it said why:
 
 The gateway heard only `failed` when the glasses needed an update, and never the words of the toolkit. An old app on the glasses gives `datAppOnTheGlassesUpdateRequired` once, at a recording. Old firmware gives no error: the toolkit only finds no device, and `compatibility()` of the device says why.
 
+While nobody could check the permission yet, the app asked again every 10 seconds ([ADR 0059](0059-say-which-camera-step-is-missing.md)). Glasses in their case answer nothing, so that could go on all day.
+
 ## Decision
 
 We will give a look its length plus 30 seconds, also the test picture in Settings. The limit ends only the recording: a recording that is complete counts, however long the stop takes.
@@ -28,9 +30,11 @@ Only the end of the session or the stream, or an error with a cause, ends a look
 
 Both updates fail a look with the new `update_needed`, and Settings shows a button that opens the page of the missing update in Meta AI. A failed look carries the words of the toolkit in `detail` of `media`, at most 200 characters.
 
+The app repeats a permission check that got no answer after 10 seconds, and doubles the pause each time up to 5 minutes. A change of the device or the registration, and opening the app, start at once and with 10 seconds again. It stops with an answer, with the switch off and without a registration, and it waits while a look runs.
+
 ## Consequences
 
-- This replaces the 15 seconds in ADR 0056, and in ADR 0058 the `timeout` for a good recording without a confirmation.
+- This replaces the 15 seconds in ADR 0056, and in ADR 0058 the `timeout` for a good recording without a confirmation. It also replaces the 10 seconds between two checks in ADR 0059.
 - A camera that never sends a picture can keep the user waiting for half a minute. A press ends it.
 - When the glasses never confirm the stop, the answer is spoken after the 10 seconds anyway. The user may not hear it, but the phone shows it, and Settings asks to look at the camera light.
 - Glasses that go away without a word from the session end a look only at the time limit. A route that goes away with them still ends the turn at once ([ADR 0043](0043-music-pauses-only-for-the-answer.md)).

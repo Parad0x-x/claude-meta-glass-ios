@@ -48,6 +48,11 @@ public struct CameraSetup: Sendable, Equatable {
         return nil
     }
 
+    /// Nobody could check the permission yet. With an answer, or an earlier step missing, there is nothing to repeat.
+    public var needsAnotherCheck: Bool {
+        problem?.step == .permission && checkError != nil
+    }
+
     /// Starts from nothing. A check that still runs belongs to the time before the switch.
     public mutating func turn(on isOn: Bool) {
         let checks = lastCheck
