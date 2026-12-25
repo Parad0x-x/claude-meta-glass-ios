@@ -1,3 +1,4 @@
+import Foundation
 import MWDATCore
 
 /// The name of the case and the words of Meta's toolkit, for example

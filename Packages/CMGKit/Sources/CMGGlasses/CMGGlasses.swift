@@ -243,11 +243,12 @@ public final class MetaGlassesCamera: GlassesCamera {
             if !(error is CameraFailure) { lastError = toolkitErrorText(error) }
             var failure = cameraFailure(error)
             if failure == .updateNeeded { update = .app }
-            if failure == .notConnected {
+            if failure == .notConnected || failure == .failed {
                 checkFirmware()
                 if update == .firmware { failure = .updateNeeded }
             }
-            if failure == .permissionDenied {
+            // Only Meta's own refusal counts. The app's own can come from a look that the switch ended.
+            if failure == .permissionDenied, !(error is CameraFailure) {
                 setup.permissionRefused()
                 // The toolkit knows which step is missing now.
                 Task { await refresh() }

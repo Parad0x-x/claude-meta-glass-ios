@@ -132,7 +132,7 @@ struct CameraTests {
 
     @Test func powerOffDuringCapture() async throws {
         try await withGlasses { camera, glasses in
-            let task = Task { try await camera.record(for: .seconds(10)) }
+            let task = Task { try await camera.record(for: .seconds(60)) }
             defer { task.cancel() }
             try await wait { camera.firstPictureTime != nil }
             glasses.powerOff()

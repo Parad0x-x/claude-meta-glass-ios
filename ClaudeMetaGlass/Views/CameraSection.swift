@@ -16,7 +16,7 @@ struct CameraSection: View {
             Toggle("Use the glasses camera", isOn: $camera.enabled)
             if camera.enabled {
                 if camera.isReady {
-                    Text("Ready")
+                    Text(camera.update == nil ? "Ready" : "Allowed")
                     Button("Take a test picture", action: takePicture)
                         .disabled(ownership.owner != nil || test != nil)
                     if test != nil {
@@ -70,7 +70,7 @@ struct CameraSection: View {
         switch camera.problem?.step {
         case .setup: ("Missing: Meta's camera toolkit did not start.", "Try again")
         case .registration: ("Missing: this app is not registered with Meta AI.", "Register in Meta AI")
-        default: ("Missing: the camera is not allowed in Meta AI yet.", "Allow camera in Meta AI")
+        default: (camera.problem?.detail == nil ? "Missing: the camera is not allowed in Meta AI yet." : "The app could not check the camera permission.", "Allow camera in Meta AI")
         }
     }
 
