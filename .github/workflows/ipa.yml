@@ -30,6 +30,7 @@ jobs:
         run: |
           mkdir Payload
           cp -R DerivedData/Build/Products/Release-iphoneos/ClaudeMetaGlass.app Payload/
+          chmod -R u+w Payload  # Meta's frameworks come read-only, and iloader signs files in place
           zip -qry ClaudeMetaGlass.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
