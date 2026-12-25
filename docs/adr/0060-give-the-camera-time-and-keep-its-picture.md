@@ -37,6 +37,7 @@ The app repeats a permission check that got no answer after 10 seconds, and doub
 - This replaces the 15 seconds in ADR 0056, and in ADR 0058 the `timeout` for a good recording without a confirmation. It also replaces the 10 seconds between two checks in ADR 0059.
 - A camera that never sends a picture can keep the user waiting for half a minute. A press ends it.
 - When the glasses never confirm the stop, the answer is spoken after the 10 seconds anyway. The user may not hear it, but the phone shows it, and Settings asks to look at the camera light.
+- The wait belongs to the answer of the look. When the user ends the turn while the camera still stops and asks something else at once, the glasses can stay silent for that answer. The phone shows it.
 - Glasses that go away without a word from the session end a look only at the time limit. A route that goes away with them still ends the turn at once ([ADR 0043](0043-music-pauses-only-for-the-answer.md)).
 - The gateway must accept a recording that took as long as this limit: 31 seconds for a photo, 40 for a clip.
 - The gateway must know `detail` before this version of the app is installed: it refuses fields that it does not know.

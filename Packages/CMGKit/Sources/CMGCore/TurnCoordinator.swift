@@ -542,7 +542,8 @@ public final class TurnCoordinator {
                     // Same answer task, music pause and first sound. Only the new text can echo now.
                     answer = ""
                     soundStart = nil
-                    if case .success = result { isSendingRecording = true }
+                    // Also after a failure: a press ends the wait for the camera.
+                    isSendingRecording = true
                     state = .thinking
                     let next = TurnRequest(
                         sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio,
@@ -554,6 +555,7 @@ public final class TurnCoordinator {
                     // The request goes out now. Its answer waits in the stream, because the glasses would not play it (ADR 0060).
                     let answer = gateway.startTurn(next)
                     await camera?.waitUntilOff()
+                    if case .failure = result { isSendingRecording = false }
                     return await readAnswer(from: answer, for: next)
                 case let .failed(error):
                     return .gateway(error)

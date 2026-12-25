@@ -283,6 +283,22 @@ struct TurnCoordinatorLookTests {
         #expect(coordinator.failure == nil)
     }
 
+    /// Without a picture there is nothing to send, but the wait for a camera that is still on can last 10 seconds.
+    @Test(arguments: [TriggerKind.button, .appIntent, .mediaButton])
+    func aPressEndsTheWaitAfterAFailedLook(kind: TriggerKind) async {
+        let gate = Gate()
+        camera.offGate = gate
+        camera.failure = CameraFailure.timeout
+        await ask()
+        askToLook()
+        await waitUntil { gate.isWaiting }
+        #expect(coordinator.trigger(from: kind) == .accepted)
+        gate.open()
+        await waitUntil { coordinator.state == .idle }
+        #expect(gateway.lastStreamWasCancelled)
+        #expect(coordinator.failure == nil)
+    }
+
     @Test(arguments: [TriggerKind.button, .appIntent, .mediaButton])
     func aPressStopsRecordingAndEndsTheTurn(kind: TriggerKind) async {
         await startRecording()
