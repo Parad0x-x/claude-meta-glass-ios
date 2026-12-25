@@ -9,16 +9,26 @@ A look had its length plus 15 seconds ([ADR 0056](0056-stop-a-look-before-ending
 
 Developers report a first picture after 2 to 4 seconds, but also after 12 and 16 ([issue 354](https://github.com/meta/meta-wearables-dat-ios/issues/354), [issue 356](https://github.com/meta/meta-wearables-dat-ios/issues/356)). A link that does not come up ends after about 30 seconds with `deviceNotConnected`. The glasses play no sound of the app while the camera runs ([issue 358](https://github.com/meta/meta-wearables-dat-ios/issues/358)).
 
+Some events ended a look although Meta's toolkit goes on, or before it said why:
+
+- `dwaOutOfStuRange` is a warning. The app "should otherwise continue normally". `StreamError.internalError` says that "the stream can continue regardless", and [Meta says](https://github.com/meta/meta-wearables-dat-ios/issues/214) that the state is the truth.
+- A pause, such as after a tap on the glasses: Meta says to wait.
+- The device selector can name no device for a moment. Meta's sample only shows that.
+- `stopping`, and `unexpectedError` with "Session ended by device". [Meta explains](https://github.com/meta/meta-wearables-dat-ios/issues/180) that the error with the cause can come after them, and even after `stopped`.
+
 ## Decision
 
 We will give a look its length plus 30 seconds, also the test picture in Settings. The limit ends only the recording: a recording that is complete counts, however long the stop takes.
 
 `record` still waits up to 5 seconds for the stop. After that it returns the recording, and the app sends it at once. The answer waits in its stream until the camera is off, 10 seconds at most, because before that the user would not hear it. The app keeps asking the camera to stop, and no other look starts before it confirms (ADR 0058).
 
+Only the end of the session or the stream, or an error with a cause, ends a look early. After an end without a cause the app waits half a second for one. Everything else waits until the time limit.
+
 ## Consequences
 
 - This replaces the 15 seconds in ADR 0056, and in ADR 0058 the `timeout` for a good recording without a confirmation.
 - A camera that never sends a picture can keep the user waiting for half a minute. A press ends it.
 - When the glasses never confirm the stop, the answer is spoken after the 10 seconds anyway. The user may not hear it, but the phone shows it, and Settings asks to look at the camera light.
+- Glasses that go away without a word from the session end a look only at the time limit. A route that goes away with them still ends the turn at once ([ADR 0043](0043-music-pauses-only-for-the-answer.md)).
 - The gateway must accept a recording that took as long as this limit: 31 seconds for a photo, 40 for a clip.
 - Not chosen: sending the picture without any wait for the stop. It would save a moment in every look, but the usual stop is short.

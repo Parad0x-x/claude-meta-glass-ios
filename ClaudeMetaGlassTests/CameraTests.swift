@@ -53,7 +53,10 @@ struct CameraTests {
     }
 
     private func record(_ camera: MetaGlassesCamera) async throws -> CameraRecording {
-        let task = Task { try await camera.record(for: .seconds(1)) }
+        try await limited(Task { try await camera.record(for: .seconds(1)) })
+    }
+
+    private func limited(_ task: Task<CameraRecording, any Error>) async throws -> CameraRecording {
         let deadline = Task {
             try await Task.sleep(for: .seconds(15))
             task.cancel()
@@ -133,8 +136,9 @@ struct CameraTests {
             defer { task.cancel() }
             try await wait { camera.firstPictureTime != nil }
             glasses.powerOff()
+            // The session tells the end, not the device selector (ADR 0060). When it says nothing, the time limit does it.
+            await #expect(throws: (any Error).self) { try await limited(task) }
             try await wait { !camera.isRecording }
-            await #expect(throws: CameraFailure.self) { try await task.value }
         }
     }
 

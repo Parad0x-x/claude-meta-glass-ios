@@ -87,8 +87,8 @@ public final class MetaGlassesCamera: GlassesCamera {
                 guard !Task.isCancelled else { return }
                 for await device in selector.activeDeviceStream() {
                     guard !Task.isCancelled else { return }
+                    // It can be gone for a moment. Only the session tells when a recording has ended.
                     self?.hasDevice = device != nil
-                    if device == nil { self?.capture?.interrupt(.notConnected) }
                     await self?.refresh()
                 }
             }
