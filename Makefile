@@ -26,8 +26,9 @@ open: generate ## Generate the project and open it in Xcode
 build: generate ## Build the app for the simulator, without signing
 	xcodebuild build -project $(PROJECT) -scheme $(SCHEME) -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
 
+# Signs locally, without a team: the camera tests need the Keychain, which refuses an unsigned app.
 test: generate ## Run the unit tests through the app scheme, on an iPhone simulator
-	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' CODE_SIGNING_ALLOWED=NO -quiet
+	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' CODE_SIGN_IDENTITY=- -quiet
 
 test-kit: ## Run the CMGKit unit tests from the package alone, on an iPhone simulator
 	cd $(KIT_DIR) && xcodebuild test -scheme $(KIT_SCHEME) -destination '$(DESTINATION)' -quiet
