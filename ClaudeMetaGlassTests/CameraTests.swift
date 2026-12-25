@@ -70,11 +70,13 @@ struct CameraTests {
                 let bytes = [UInt8](result.hevc)
                 var types: [UInt8] = []
                 for i in bytes.indices.dropLast(4) where bytes[i...i+3].elementsEqual([0, 0, 0, 1]) {
-                    types.append((bytes[i+4] >> 1) & 63)
-                    if types.count == 4 { break }
+                    let type = (bytes[i+4] >> 1) & 63
+                    types.append(type)
+                    // DAT can repeat the parameter sets inside the key frame. Stop at the first picture.
+                    if type < 32 { break }
                 }
                 #expect(types.prefix(3).elementsEqual([32, 33, 34]))
-                let first = try #require(types.dropFirst(3).first)
+                let first = try #require(types.last)
                 #expect((16...23).contains(first))
             }
         }
