@@ -547,7 +547,10 @@ public final class TurnCoordinator {
                         sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio,
                         media: TurnMedia(kind: look.kind, result: result)
                     )
-                    return await readAnswer(from: gateway.startTurn(next), for: next)
+                    // The request goes out now. Its answer waits in the stream, because the glasses would not play it (ADR 0060).
+                    let answer = gateway.startTurn(next)
+                    await camera?.waitUntilOff()
+                    return await readAnswer(from: answer, for: next)
                 case let .failed(error):
                     return .gateway(error)
                 }
@@ -569,21 +572,23 @@ public final class TurnCoordinator {
         return .gateway(GatewayError(code: .invalidResponse, message: "The answer stream ended without done."))
     }
 
-    /// A task group waits for both children to finish, so even a timeout waits for the camera to switch off.
+    /// Waits for the camera to stop, also after a timeout. A recording that was complete before the stop counts (ADR 0060).
     private func record(for duration: Duration) async -> Result<CameraRecording, CameraFailure> {
+        let recording = Task { try await startCamera(for: duration) }
+        let timer = Task { [clock] in
+            try await clock.sleep(for: duration + cameraStartLimit)
+            recording.cancel()
+        }
+        defer { timer.cancel() }
         do {
-            return try await withThrowingTaskGroup(of: CameraRecording.self) { group in
-                group.addTask { [self] in
-                    try await self.startCamera(for: duration)
-                }
-                group.addTask { [clock] in
-                    try await clock.sleep(for: duration + .seconds(15))
-                    throw CameraFailure.timeout
-                }
-                defer { group.cancelAll() }
-                guard let recording = try await group.next() else { throw CameraFailure.failed }
-                return .success(recording)
-            }
+            return .success(try await withTaskCancellationHandler {
+                try await recording.value
+            } onCancel: {
+                recording.cancel()
+            })
+        } catch is CancellationError {
+            // A press cancels too, but then nobody reads this.
+            return .failure(.timeout)
         } catch {
             return .failure(error as? CameraFailure ?? .failed)
         }

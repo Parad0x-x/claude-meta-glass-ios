@@ -47,11 +47,19 @@ public protocol GlassesCamera: AnyObject {
 
     /// Starts the camera, records for `duration` from the first complete picture, and stops the camera.
     ///
-    /// It returns only when the camera is off again, also after a failure or a cancel: the glasses play no sound of the app
-    /// while the camera runs. It throws a `CameraFailure`, or `CancellationError` soon after the calling task is cancelled.
-    /// It has no time limit of its own: the caller cancels it.
+    /// It returns when the camera is off again, also after a failure or a cancel, or 5 seconds after the stop when the glasses
+    /// do not confirm it. It throws a `CameraFailure`, or `CancellationError` soon after the calling task is cancelled.
+    /// A cancel after the last picture changes nothing: the recording is complete (ADR 0060).
+    /// It has no time limit of its own: the caller cancels it after `duration` and `cameraStartLimit`.
     func record(for duration: Duration) async throws -> CameraRecording
+
+    /// Returns when the camera is off, or after 10 seconds. The glasses play no sound of the app while the camera runs.
+    func waitUntilOff() async
 }
+
+/// How long the camera may take until its first picture. Developers report 2 to 16 seconds, and the link of Meta's toolkit
+/// gives up after 30 (ADR 0060).
+public let cameraStartLimit = Duration.seconds(30)
 
 extension GlassesCamera {
     /// True when a question may ask for a look: the setting is on, Meta AI knows the app, and the camera is allowed.

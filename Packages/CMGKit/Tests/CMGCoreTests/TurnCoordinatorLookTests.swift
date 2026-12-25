@@ -8,6 +8,11 @@ private final class FakeCamera: GlassesCamera {
     var failure: (any Error)?
     var waits = false
     var stopGate: Gate?
+    /// A complete recording. Then the glasses are slow to confirm the stop, and a cancel changes nothing any more.
+    var finishesAfter: Duration?
+    var clock: TestClock?
+    /// When set, the camera stays on until the gate opens.
+    var offGate: Gate?
     private(set) var durations: [Duration] = []
     private(set) var isRecording = false
     let recording = CameraRecording(hevc: Data([1, 2, 3]), duration: .milliseconds(1_040))
@@ -19,6 +24,10 @@ private final class FakeCamera: GlassesCamera {
         if let failure {
             throw failure
         }
+        if let finishesAfter {
+            try await clock?.sleep(for: finishesAfter)
+            await stopGate?.wait()
+        }
         if waits {
             // A stalled camera. Only cancellation can end this wait.
             do {
@@ -29,6 +38,10 @@ private final class FakeCamera: GlassesCamera {
             }
         }
         return recording
+    }
+
+    func waitUntilOff() async {
+        await offGate?.wait()
     }
 }
 
@@ -201,7 +214,7 @@ struct TurnCoordinatorLookTests {
         let gate = Gate()
         camera.stopGate = gate
         await startRecording()
-        clock.advance(by: .milliseconds(15_999))
+        clock.advance(by: .milliseconds(30_999))
         #expect(clock.sleeperCount == 1)
         clock.advance(by: .milliseconds(1))
         await waitUntil { gate.isWaiting }
@@ -210,6 +223,59 @@ struct TurnCoordinatorLookTests {
         await waitUntil { gateway.requests.count == 2 }
         #expect(!camera.isRecording)
         #expect(gateway.requests.last?.media?.error == "timeout")
+    }
+
+    /// The first picture can take 16 seconds, and the glasses may confirm the stop only after the time has run out (ADR 0060).
+    @Test func aCompleteRecordingIsSentWhenOnlyTheStopIsLate() async {
+        let gate = Gate()
+        camera.stopGate = gate
+        camera.clock = clock
+        camera.finishesAfter = .seconds(29)
+        await ask()
+        askToLook()
+        await waitUntil { clock.sleeperCount == 2 }
+        clock.advance(by: .seconds(29))
+        await waitUntil { gate.isWaiting }
+        clock.advance(by: .seconds(5))
+        await settle()
+        #expect(gateway.requests.count == 1)
+        gate.open()
+        await waitUntil { gateway.requests.count == 2 }
+        #expect(gateway.requests.last?.media == TurnMedia(kind: .photo, result: .success(camera.recording)))
+        #expect(clock.sleeperCount == 0)
+    }
+
+    /// The glasses play no sound of the app while the camera runs. The answer must not be lost in that silence (ADR 0060).
+    @Test func theAnswerWaitsUntilTheCameraIsOff() async {
+        let gate = Gate()
+        camera.offGate = gate
+        await ask()
+        askToLook()
+        await waitUntil { gateway.requests.count == 2 && gate.isWaiting }
+        gateway.send(.delta("A blue door."))
+        gateway.send(.audio(AnswerAudio(text: "A blue door.", pcm: Data(count: 8))))
+        done("end_turn")
+        await settle()
+        #expect(coordinator.state == .thinking)
+        #expect(!log.entries.contains("play(A blue door., 8 bytes)"))
+        gate.open()
+        await waitUntil { coordinator.state == .listening }
+        #expect(log.entries.contains("play(A blue door., 8 bytes)"))
+    }
+
+    @Test func aPressEndsTheTurnWhileTheAnswerWaitsForTheCamera() async {
+        let gate = Gate()
+        camera.offGate = gate
+        await ask()
+        askToLook()
+        await waitUntil { gate.isWaiting }
+        gateway.send(.delta("A blue door."))
+        #expect(coordinator.trigger() == .accepted)
+        gate.open()
+        await waitUntil { coordinator.state == .idle }
+        #expect(gateway.lastStreamWasCancelled)
+        #expect(speaker.sentences == ["Let me look, sir."])
+        #expect(coordinator.failure == nil)
     }
 
     @Test(arguments: [TriggerKind.button, .appIntent, .mediaButton])
@@ -345,7 +411,7 @@ struct TurnCoordinatorLookTests {
         await waitUntil { camera.isRecording && clock.sleeperCount == 1 }
         #expect(!listener.listening)
         #expect(!transcriber.isTranscribing)
-        clock.advance(by: .seconds(16))
+        clock.advance(by: .seconds(31))
         await waitUntil { gateway.requests.count == 2 }
         gateway.send(.delta("The camera timed out."))
         gateway.send(.audio(AnswerAudio(text: "The camera timed out.", pcm: Data(count: 4))))
