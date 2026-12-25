@@ -122,7 +122,7 @@ public final class TurnCoordinator {
     ///
     /// - Parameters:
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
-    ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway.
+    ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway. Otherwise it hears what is missing.
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
@@ -411,7 +411,8 @@ public final class TurnCoordinator {
                 text: text,
                 locale: locale,
                 audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil,
-                camera: camera?.isReady == true
+                camera: camera?.isReady == true,
+                cameraProblem: camera?.problem
             ))
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
             // stay, because the next question starts new ones. An answer stopped before its first sound

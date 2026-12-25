@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 private final class FakeCamera: GlassesCamera {
-    var isReady = true
+    var problem: CameraProblem?
     var failure: (any Error)?
     var waits = false
     var stopGate: Gate?
@@ -103,6 +103,7 @@ struct TurnCoordinatorLookTests {
         speaker.finishGate = gate
         await ask()
         #expect(gateway.requests.first?.camera == true)
+        #expect(gateway.requests.first?.cameraProblem == nil)
         clock.advance(by: .seconds(1))
         gateway.send(.delta("Recording, sir."))
         await waitUntil { coordinator.answer == "Recording, sir." }
@@ -146,10 +147,12 @@ struct TurnCoordinatorLookTests {
     }
 
     @Test func anUnreadyCameraIsNotOfferedOrUsed() async {
-        camera.isReady = false
+        camera.problem = CameraProblem(step: .permission, detail: "noDevice")
         await ask()
         #expect(gateway.requests.first?.camera == nil)
-        camera.isReady = true
+        #expect(gateway.requests.first?.cameraProblem == .permission)
+        #expect(gateway.requests.first?.cameraDetail == "noDevice")
+        camera.problem = nil
         askToLook()
         await expectInvalidResponse()
         #expect(camera.durations.isEmpty)
@@ -157,10 +160,11 @@ struct TurnCoordinatorLookTests {
 
     @Test func losingReadinessBeforeRecordingSendsAFailure() async {
         await ask()
-        camera.isReady = false
+        camera.problem = CameraProblem(step: .off)
         askToLook()
         await waitUntil { gateway.requests.count == 2 }
         #expect(gateway.requests.last?.media?.error != nil)
+        #expect(gateway.requests.last?.cameraProblem == nil)
         #expect(camera.durations.isEmpty)
     }
 

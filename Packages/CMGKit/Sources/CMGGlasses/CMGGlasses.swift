@@ -7,54 +7,61 @@ import Observation
 @MainActor
 @Observable
 public final class MetaGlassesCamera: GlassesCamera {
-    // Lazy, including on a cold launch from an App Intent. Never touch DAT before opt-in.
-    private static let configuration = Result { try Wearables.configure() }
+    private static var isConfigured = false
     private let settings: SettingsStore
+    private var setup: CameraSetup
     private var selector: AutoDeviceSelector?
     private var observers: [Task<Void, Never>] = []
     private var capture: Capture?
     private var test: Task<(recording: CameraRecording, image: CGImage?), any Error>?
-    private var permissionCheck = 0
-    private var permissionError: String?
-    private var allowed = false
-    public private(set) var isRegistered = false
+    private var retry: Task<Void, any Error>?
+    public var problem: CameraProblem? { setup.problem }
+    public var isRegistered: Bool { setup.isRegistered }
     public private(set) var hasDevice = false
+    /// Why the last recording failed.
     private var lastError: String?
-    public var detail: String? { lastError ?? permissionError }
+    public var detail: String? { problem?.detail ?? lastError }
     public private(set) var firstPictureTime: Duration?
     public var isRecording: Bool { capture != nil }
-    public var isReady: Bool { enabled && isRegistered && allowed }
 
     public var enabled: Bool {
-        didSet {
-            guard enabled != oldValue else { return }
-            settings.usesGlassesCamera = enabled
+        get { setup.isOn }
+        set {
+            guard newValue != setup.isOn else { return }
+            settings.usesGlassesCamera = newValue
+            setup.turn(on: newValue)
             configure()
         }
     }
 
     public init(settings: SettingsStore) {
         self.settings = settings
-        enabled = settings.usesGlassesCamera
+        setup = CameraSetup(isOn: settings.usesGlassesCamera)
         configure()
+    }
+
+    /// Never touches DAT before opt-in, also on a cold launch from an App Intent. A failed start is tried again at the next call.
+    private static func startToolkit() throws {
+        guard !isConfigured else { return }
+        do { try Wearables.configure() } catch WearablesError.alreadyConfigured {}
+        isConfigured = true
     }
 
     private func configure() {
         lastError = nil
-        permissionError = nil
         guard enabled else {
-            permissionCheck += 1
             for task in observers { task.cancel() }
             observers.removeAll()
             capture?.interrupt(.permissionDenied)
             selector = nil
-            isRegistered = false
             hasDevice = false
-            allowed = false
             return
         }
-        do { try Self.configuration.get() } catch {
-            lastError = error.localizedDescription
+        do {
+            try Self.startToolkit()
+            setup.toolkitStarted(error: nil)
+        } catch {
+            setup.toolkitStarted(error: toolkitErrorText(error))
             return
         }
         let kit = Wearables.shared
@@ -66,8 +73,12 @@ public final class MetaGlassesCamera: GlassesCamera {
                 guard !Task.isCancelled else { return }
                 let changes = kit.registrationStateStream()
                 await self?.refresh()
-                for await _ in changes {
+                for await state in changes {
                     guard !Task.isCancelled else { return }
+                    // The state may have moved on since. Only this one is needed, to see a registration that ends without a reason.
+                    if state == .registering, self?.isRegistered == false {
+                        self?.setup.registrationChanged(isRegistered: false, isRunning: true)
+                    }
                     await self?.refresh()
                 }
             },
@@ -84,41 +95,48 @@ public final class MetaGlassesCamera: GlassesCamera {
     }
 
     public func refresh() async {
-        guard selector != nil else { return }
-        permissionCheck += 1
-        let check = permissionCheck
+        guard enabled else { return }
+        // The toolkit did not start. When it does now, its observers come back here.
+        guard selector != nil else { return configure() }
         let kit = Wearables.shared
-        isRegistered = kit.registrationState == .registered
+        let state = kit.registrationState
+        setup.registrationChanged(isRegistered: state == .registered, isRunning: state == .registering)
         guard isRegistered else {
-            allowed = false
             capture?.interrupt(.permissionDenied)
             return
         }
+        let check = setup.beginCheck()
         do {
             let status = try await kit.checkPermissionStatus(.camera)
-            guard permissionCheck == check else { return }
-            permissionError = nil
-            allowed = status == .granted
-            if !allowed { capture?.interrupt(.permissionDenied) }
+            setup.checkAnswered(check, isAllowed: status == .granted)
+            if !isReady { capture?.interrupt(.permissionDenied) }
         } catch {
-            guard permissionCheck == check else { return }
-            // A check that fails says nothing about the camera that is running now.
-            if capture == nil { allowed = false }
-            permissionError = error.localizedDescription
+            setup.checkFailed(check, error: toolkitErrorText(error))
+            guard !isReady else { return }
+            // Nothing tells the app when the glasses can be asked again, so it tries until it gets an answer.
+            retry?.cancel()
+            retry = Task { [weak self] in
+                try await Task.sleep(for: .seconds(10))
+                await self?.refresh()
+            }
         }
     }
 
     public func nextStep() async {
-        guard selector != nil else { return }
+        guard selector != nil else { return configure() }
         lastError = nil
+        setup.stepStarted()
         do {
             if isRegistered {
-                _ = try await Wearables.shared.requestPermission(.camera)
+                // This answer counts, also when the check after it cannot reach the glasses.
+                let status = try await Wearables.shared.requestPermission(.camera)
+                setup.checkAnswered(setup.beginCheck(), isAllowed: status == .granted)
             } else {
                 try await Wearables.shared.startRegistration()
             }
-            await refresh()
-        } catch { lastError = error.localizedDescription }
+        } catch { setup.stepFailed(error: toolkitErrorText(error)) }
+        // Also after an error: "already registered" is one.
+        await refresh()
     }
 
     public func open(_ url: URL) async {
@@ -127,8 +145,8 @@ public final class MetaGlassesCamera: GlassesCamera {
                 .contains(where: { $0.name == "metaWearablesAction" }) == true else { return }
         do {
             _ = try await Wearables.shared.handleUrl(url)
-            await refresh()
-        } catch { lastError = error.localizedDescription }
+        } catch { setup.stepFailed(error: toolkitErrorText(error)) }
+        await refresh()
     }
 
     public func record(for duration: Duration) async throws -> CameraRecording {
@@ -173,9 +191,13 @@ public final class MetaGlassesCamera: GlassesCamera {
             return (recording, image)
         } catch {
             if Task.isCancelled || error is CancellationError { throw CancellationError() }
-            if !(error is CameraFailure) { lastError = error.localizedDescription }
+            if !(error is CameraFailure) { lastError = toolkitErrorText(error) }
             let failure = cameraFailure(error)
-            if failure == .permissionDenied { allowed = false }
+            if failure == .permissionDenied {
+                setup.permissionRefused()
+                // The toolkit knows which step is missing now.
+                Task { await refresh() }
+            }
             throw failure
         }
     }

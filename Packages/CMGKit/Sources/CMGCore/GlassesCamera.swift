@@ -42,8 +42,8 @@ public enum CameraFailure: String, Error, Sendable, CaseIterable {
 /// The camera of the glasses. `CMGGlasses` has the real one.
 @MainActor
 public protocol GlassesCamera: AnyObject {
-    /// True when a question may ask for a look: the setting is on, Meta AI knows the app, and the camera is allowed.
-    var isReady: Bool { get }
+    /// The step that is missing, or nil when a question may ask for a look (ADR 0059).
+    var problem: CameraProblem? { get }
 
     /// Starts the camera, records for `duration` from the first complete picture, and stops the camera.
     ///
@@ -51,4 +51,9 @@ public protocol GlassesCamera: AnyObject {
     /// while the camera runs. It throws a `CameraFailure`, or `CancellationError` soon after the calling task is cancelled.
     /// It has no time limit of its own: the caller cancels it.
     func record(for duration: Duration) async throws -> CameraRecording
+}
+
+extension GlassesCamera {
+    /// True when a question may ask for a look: the setting is on, Meta AI knows the app, and the camera is allowed.
+    public var isReady: Bool { problem == nil }
 }

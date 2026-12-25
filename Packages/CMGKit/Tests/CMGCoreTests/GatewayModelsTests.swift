@@ -39,6 +39,41 @@ struct GatewayModelsTests {
         #expect(object["camera"] == nil)
     }
 
+    private func keys(_ request: TurnRequest) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+    }
+
+    @Test func aCameraProblemSaysTheStepAndTheReason() throws {
+        let problem = CameraProblem(step: .registration, detail: "unauthorized: The app is not authorized.")
+        let object = try keys(TurnRequest(sessionID: "a", text: "Look", locale: "en", cameraProblem: problem))
+        #expect(object["camera"] == nil)
+        #expect(object["camera_problem"] as? String == "registration")
+        #expect(object["camera_detail"] as? String == "unauthorized: The app is not authorized.")
+        let bare = try keys(TurnRequest(sessionID: "a", text: "Look", locale: "en", cameraProblem: CameraProblem(step: .off)))
+        #expect(bare["camera_problem"] as? String == "off")
+        #expect(bare["camera_detail"] == nil)
+    }
+
+    @Test func theReasonIsCutAtTwoHundredCharactersAsTheGatewayCountsThem() throws {
+        // One letter on the screen, two characters for the gateway.
+        let problem = CameraProblem(step: .setup, detail: String(repeating: "e\u{301}", count: 150))
+        let request = TurnRequest(sessionID: "a", text: "Look", locale: "en", cameraProblem: problem)
+        #expect(request.cameraDetail?.unicodeScalars.count == 200)
+    }
+
+    @Test func aProblemIsNotSentWithAReadyCameraOrARecording() throws {
+        let problem = CameraProblem(step: .permission, detail: "noDevice")
+        let media = TurnMedia(kind: .photo, result: .failure(.timeout))
+        for request in [
+            TurnRequest(sessionID: "a", text: "Look", locale: "en", camera: true, cameraProblem: problem),
+            TurnRequest(sessionID: "a", text: "Look", locale: "en", cameraProblem: problem, media: media)
+        ] {
+            let object = try keys(request)
+            #expect(object["camera_problem"] == nil)
+            #expect(object["camera_detail"] == nil)
+        }
+    }
+
     @Test(arguments: CameraFailure.allCases)
     func aFailureSendsOnlyKindAndCode(failure: CameraFailure) throws {
         let data = try JSONEncoder().encode(TurnMedia(kind: .photo, result: .failure(failure)))

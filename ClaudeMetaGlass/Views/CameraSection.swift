@@ -25,8 +25,13 @@ struct CameraSection: View {
                         Text("Finish the voice turn or audio check and turn off armed mode to test.")
                     }
                 } else {
-                    Text(camera.isRegistered ? "Camera access is not allowed." : "This app is not registered.")
-                    Button(camera.isRegistered ? "Allow camera in Meta AI" : "Register in Meta AI") {
+                    let missing = missingStep
+                    Text(missing.text)
+                    if camera.problem?.step == .registration {
+                        Text("Meta needs two things first: a verified Meta developer account with your Meta AI account as its test account, and Developer Mode on in the Meta AI app (Settings, App Info, tap App version five times).")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button(missing.button) {
                         requesting = true
                         failure = nil
                         Task {
@@ -54,6 +59,14 @@ struct CameraSection: View {
         }
         .onChange(of: camera.enabled) { _, enabled in
             if !enabled { clear() }
+        }
+    }
+
+    private var missingStep: (text: String, button: String) {
+        switch camera.problem?.step {
+        case .setup: ("Missing: Meta's camera toolkit did not start.", "Try again")
+        case .registration: ("Missing: this app is not registered with Meta AI.", "Register in Meta AI")
+        default: ("Missing: the camera is not allowed in Meta AI yet.", "Allow camera in Meta AI")
         }
     }
 

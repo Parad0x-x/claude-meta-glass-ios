@@ -84,7 +84,36 @@ struct CameraTests {
 
     @Test func permissionDenied() async throws {
         try await withGlasses(allowed: false) { camera, _ in
+            #expect(camera.problem?.step == .permission)
             await #expect(throws: CameraFailure.permissionDenied) { try await record(camera) }
+        }
+    }
+
+    @Test func anUnregisteredAppSaysSo() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let camera = MetaGlassesCamera(settings: SettingsStore(defaults: defaults))
+        #expect(camera.problem == CameraProblem(step: .off))
+        // As in `withGlasses`: DAT first, then the mock, then the selector.
+        camera.enabled = true
+        camera.enabled = false
+        let kit = MockDeviceKit.shared
+        kit.enable(config: MockDeviceKitConfig(initiallyRegistered: false))
+        camera.enabled = true
+        await camera.refresh()
+        #expect(camera.problem?.step == .registration)
+        camera.enabled = false
+        await kit.disable()
+    }
+
+    @Test func theSwitchOffAndOnBecomesReadyAgain() async throws {
+        try await withGlasses { camera, _ in
+            #expect(camera.problem == nil)
+            camera.enabled = false
+            #expect(camera.problem == CameraProblem(step: .off))
+            camera.enabled = true
+            try await wait { camera.isReady }
         }
     }
 

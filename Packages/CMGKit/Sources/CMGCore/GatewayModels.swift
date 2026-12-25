@@ -16,17 +16,25 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
 
     /// Only a question without media may offer a camera (ADR 0053).
     public let camera: Bool?
+    /// Why the camera is not offered, so the gateway can say what to do (ADR 0059).
+    public let cameraProblem: CameraProblem.Step?
+    /// The reason of `cameraProblem`. The gateway takes at most 200 characters.
+    public let cameraDetail: String?
     public let media: TurnMedia?
 
     public init(
         sessionID: String, text: String, locale: String, audio: String? = nil,
-        camera: Bool = false, media: TurnMedia? = nil
+        camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil
     ) {
         self.sessionID = sessionID
         self.text = text
         self.locale = locale
         self.audio = audio
         self.camera = camera && media == nil ? true : nil
+        let problem = camera || media != nil ? nil : cameraProblem
+        self.cameraProblem = problem?.step
+        // The gateway counts Unicode scalars, not the letters on the screen.
+        cameraDetail = problem?.detail.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(200))) }
         self.media = media
     }
 
@@ -36,6 +44,8 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case locale
         case audio
         case camera
+        case cameraProblem = "camera_problem"
+        case cameraDetail = "camera_detail"
         case media
     }
 }

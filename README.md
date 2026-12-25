@@ -80,7 +80,7 @@ make test DESTINATION='platform=iOS Simulator,name=iPhone 17'
 
 `make test-kit` runs the `CMGKit` tests from the package alone. `make help` lists all targets.
 
-Without a Mac, `scripts/test-on-linux.sh` runs 479 of the 645 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
+Without a Mac, `scripts/test-on-linux.sh` runs 493 of the 661 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
 
 ## Set up Claude Code for Meta's toolkit
 
@@ -411,12 +411,12 @@ Milestone 4 is done when:
 
 1. Complete [Meta developer verification](https://wearables.developer.meta.com/docs/develop/verification/) and link the Meta AI account used on the phone as a test account. Confirm both in the Developer Center. Review the [Developer Terms](https://wearables.developer.meta.com/terms) and [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy) before using the toolkit.
 2. Check iOS in Settings > General > About, the Meta AI app version in its app information, and the paired glasses firmware in Meta AI. Use at least iOS 17.2, Meta AI V302 and firmware V130. Update first if needed.
-3. In Meta AI, open the paired glasses in Settings and enable Developer Mode. Confirm it stays on. Check again after firmware updates. Put the glasses on, leave the recording light unobstructed and point them at a printed label with no people in view.
+3. In the Meta AI app, open Settings > App Info and tap the App version number five times. Turn on Developer Mode. Confirm it stays on. Check again after firmware updates. Put the glasses on, leave the recording light unobstructed and point them at a printed label with no people in view.
 
 ### Registration and a local picture
 
 1. On a fresh install, launch the app. Expect no Bluetooth prompt for the camera. In Settings, turn off armed mode and finish any audio check or turn. Under Glasses camera, turn on **Use the glasses camera**. Allow Bluetooth if asked. Expect a registration prompt for a new app.
-2. Tap **Register in Meta AI**, approve and return. Expect the camera permission step. Tap **Allow camera in Meta AI**, choose Always and return. Expect **Ready**. If already registered or allowed, skip that step.
+2. Tap **Register in Meta AI**, approve and return. Expect the camera permission step. Tap **Allow camera in Meta AI**, choose Always and return. Expect **Ready**. If already registered or allowed, skip that step. If a step fails, Settings names the missing step and shows the error of Meta's toolkit under it. Record that text. "Meta AI ended the registration and gave no reason." usually means that Developer Mode is off.
 3. Tap **Take a test picture**. Expect the camera light to come on briefly and go out. The first picture should appear with the recording size in KB and seconds to the first picture and to completion. Record the values and whether you can read the label. Repeat without relaunching. No gateway is involved.
 4. Tap again and immediately lock the phone. Wait until the light goes out, then unlock. Expect a new picture and timings. Record the exact error and toolkit text if it fails. With armed mode or the audio check active the test button should be disabled. Starting a voice turn during the test should also be refused.
 
@@ -426,6 +426,7 @@ Milestone 4 is done when:
 2. Say "Hey Aternis, clip this" while moving the label. Expect a notice, about ten seconds of recording, then a spoken result. Start another clip and press **Stop recording** on the phone during capture. Expect the light to go out, the turn to end and no partial clip to be sent. Ask a voice question to confirm audio recovered.
 3. Play music and repeat the picture and clip requests. Expect music to pause for the response and resume after the turn. Check the next wake phrase works.
 4. With Tailscale connected and mobile data available, switch off Wi-Fi and repeat one picture request. Check that the private gateway still answers. Restore Wi-Fi. Record all results below.
+5. Turn off **Use the glasses camera** and ask "what's this?" again. Expect the gateway to say that the switch is off (ADR 0059). Turn it on again and expect **Ready** within a few seconds.
 
 ## Hardware results
 
