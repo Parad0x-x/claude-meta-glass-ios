@@ -92,6 +92,7 @@ final class AppComposition {
             speaker: AnswerSpeaker(player: engine, systemVoice: SystemSpeaker(locale: { settings.localeIdentifier }), clock: clock),
             gateway: gateway,
             camera: camera,
+            location: PhoneLocationProvider(),
             clock: clock,
             locale: { settings.localeIdentifier },
             wantsAnswerAudio: { settings.isPCVoiceOn },

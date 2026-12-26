@@ -60,6 +60,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Claude Meta Glass sends your position with a question, so Aternis can tell you the weather where you are. It is not saved.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Claude Meta Glass talks to your gateway on the local network.</string>
 	<key>NSMicrophoneUsageDescription</key>

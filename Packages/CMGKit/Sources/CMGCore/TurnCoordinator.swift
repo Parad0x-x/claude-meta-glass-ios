@@ -87,6 +87,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let speaker: any Speaker
     @ObservationIgnored private let gateway: any GatewayClient
     @ObservationIgnored private let camera: (any GlassesCamera)?
+    @ObservationIgnored private let location: (any PhoneLocating)?
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
     @ObservationIgnored private let wantsAnswerAudio: @MainActor () -> Bool
@@ -138,6 +139,7 @@ public final class TurnCoordinator {
         speaker: any Speaker,
         gateway: any GatewayClient,
         camera: (any GlassesCamera)? = nil,
+        location: (any PhoneLocating)? = nil,
         clock: any TurnClock,
         locale: @escaping @MainActor () -> String,
         wantsAnswerAudio: @escaping @MainActor () -> Bool = { false },
@@ -152,6 +154,7 @@ public final class TurnCoordinator {
         self.speaker = speaker
         self.gateway = gateway
         self.camera = camera
+        self.location = location
         self.clock = clock
         currentLocale = locale
         self.wantsAnswerAudio = wantsAnswerAudio
@@ -406,13 +409,15 @@ public final class TurnCoordinator {
                 return .endTurn(nil)
             }
             state = .thinking
+            let fix = await location?.currentFix()
             let failure = await receiveAnswer(to: TurnRequest(
                 sessionID: sessionID,
                 text: text,
                 locale: locale,
                 audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil,
                 camera: camera?.isReady == true,
-                cameraProblem: camera?.problem
+                cameraProblem: camera?.problem,
+                location: fix
             ))
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
             // stay, because the next question starts new ones. An answer stopped before its first sound
@@ -550,7 +555,8 @@ public final class TurnCoordinator {
                         media: TurnMedia(
                             kind: look.kind, result: result,
                             detail: missing == nil ? camera?.recordingError : missing?.detail
-                        )
+                        ),
+                        location: request.location
                     )
                     // The request goes out now. Its answer waits in the stream, because the glasses would not play it (ADR 0060).
                     let answer = gateway.startTurn(next)

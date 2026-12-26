@@ -21,15 +21,18 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     /// The reason of `cameraProblem`.
     public let cameraDetail: String?
     public let media: TurnMedia?
+    /// Where the phone is, when the owner allowed it. Nil leaves the field out, and the gateway then uses no position.
+    public let location: PhoneFix?
 
     public init(
         sessionID: String, text: String, locale: String, audio: String? = nil,
-        camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil
+        camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil, location: PhoneFix? = nil
     ) {
         self.sessionID = sessionID
         self.text = text
         self.locale = locale
         self.audio = audio
+        self.location = location
         self.camera = camera && media == nil ? true : nil
         let problem = camera || media != nil ? nil : cameraProblem
         self.cameraProblem = problem?.step
@@ -46,6 +49,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case cameraProblem = "camera_problem"
         case cameraDetail = "camera_detail"
         case media
+        case location
     }
 }
 
