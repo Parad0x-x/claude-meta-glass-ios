@@ -32,8 +32,7 @@ final class PhoneLocationProvider: NSObject, PhoneLocating, CLLocationManagerDel
     }
 
     func currentFix() async -> PhoneFix? {
-        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus),
-              CLLocationManager.locationServicesEnabled() else {
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) else {
             return nil
         }
         let age = last.map { Date().timeIntervalSince($0.taken) } ?? .infinity
