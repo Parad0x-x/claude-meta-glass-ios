@@ -379,7 +379,7 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 Now without opening the app ([ADR 0061](docs/adr/0061-arm-without-opening-the-app.md), iOS 26 or later). In the Shortcuts app: Automation, New Automation, Bluetooth, choose your glasses, "Is Connected", "Run Immediately". Next, choose the action "Listen for Hey Aternis" of Claude Meta Glass. If the automation has a switch "Allow Running When Locked", turn it on.
 
 13a. Open the app once and close it. Fold the glasses and lock the phone. Wait one minute, unfold the glasses and put them on. Wait 15 seconds and say "Hey Aternis".
-    - Expected: the Lock Screen shows "Listening for "Hey Aternis"", and you hear the start sound. If not, write down what the phone shows. Then unlock it, run "Listen" by hand in the Shortcuts app, and write down if that works.
+    - Expected: the Lock Screen shows "Listening for "Hey Aternis"", and you hear the start sound. If not, write down what the phone shows. Then unlock it, run the action "Listen for Hey Aternis" by hand in the Shortcuts app, and write down if that works.
 13b. Fold the glasses.
     - Expected, within a few seconds: "Listening" goes away.
 13c. Swipe the app away in the app switcher, lock the phone, and unfold the glasses.
