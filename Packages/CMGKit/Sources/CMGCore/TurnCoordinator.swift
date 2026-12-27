@@ -410,6 +410,10 @@ public final class TurnCoordinator {
             }
             state = .thinking
             let fix = await location?.currentFix()
+            // A call or folded glasses may have stopped the turn while it waited.
+            guard !Task.isCancelled else {
+                return .endTurn(nil)
+            }
             let failure = await receiveAnswer(to: TurnRequest(
                 sessionID: sessionID,
                 text: text,
