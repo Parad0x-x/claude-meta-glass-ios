@@ -192,6 +192,10 @@ struct TalkOverAnswerTests {
         ("stop", "Stop what time is it", "what time is it"),
         ("hold on", "Hold on a second um what about Spain", "what about Spain"),
         ("Hey Aternis", "Hey Aternis what about Spain", "what about Spain"),
+        ("wait no", "Wait no meeting on Friday", "no meeting on Friday"),
+        ("hold on that's", "Hold on that's the wrong Paris", "that's the wrong Paris"),
+        ("no stop", "No stop what time is it", "what time is it"),
+        ("wait a minute", "Wait a minute please what about Spain", "what about Spain"),
     ])
     func stopIsNotPartOfTheQuestionAfterIt(first: String, all: String, question: String) async {
         _ = await askUntilTheAnswerPlays()

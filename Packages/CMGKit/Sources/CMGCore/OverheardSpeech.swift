@@ -42,6 +42,9 @@ enum OverheardSpeech {
         "talking", "there", "no", "hey",
     ]
 
+    /// After "stop" they belong to the question: "wait, no meeting on Friday".
+    private static let beginsQuestion: Set<String> = ["no", "that's", "there"]
+
     /// Nil when nothing in `heard` is sure to come from the user.
     static func find(in heard: String, answer: String, echo: Echo = .unknown) -> Finding? {
         let raw = heard.split(whereSeparator: \.isWhitespace)
@@ -87,8 +90,12 @@ enum OverheardSpeech {
     /// The question after "stop" or "hold on a second".
     static func question(after hush: String) -> String {
         let words = (WakePhrase.textAfter(in: hush) ?? hush).split(whereSeparator: \.isWhitespace)
-        return words.drop { word in
+        let start = words.prefix { word in
             SpokenText.words(in: String(word)).allSatisfy { hushWords.contains($0) || aroundHush.contains($0) || fillers.contains($0) }
+        }
+        let hushEnd = start.lastIndex { SpokenText.words(in: String($0)).contains(where: hushWords.contains) }.map { $0 + 1 } ?? 0
+        return words[hushEnd...].drop { word in
+            SpokenText.words(in: String(word)).allSatisfy { (aroundHush.contains($0) && !beginsQuestion.contains($0)) || fillers.contains($0) }
         }.joined(separator: " ")
     }
 
