@@ -1,6 +1,7 @@
 import CMGCore
 import CoreLocation
 import Foundation
+import UIKit
 
 /// Reads the phone's position for a question, when the owner allowed it. The position goes only with that question and is not saved.
 @MainActor
@@ -12,7 +13,8 @@ final class PhoneLocationProvider: NSObject, PhoneLocating, CLLocationManagerDel
         let taken: Date
     }
 
-    private static let freshFor: TimeInterval = 60  // a fix this old is used again, so a run of questions does not wait
+    private static let freshFor: TimeInterval = 60  // an older fix is still sent, but a new one is asked for
+    private static let usableFor: TimeInterval = 30 * 60  // the gateway takes none that is older
     private static let waitFor: Duration = .seconds(2)  // a question is never held up longer than this for a position
 
     private let manager = CLLocationManager()
@@ -34,8 +36,14 @@ final class PhoneLocationProvider: NSObject, PhoneLocating, CLLocationManagerDel
               CLLocationManager.locationServicesEnabled() else {
             return nil
         }
-        if let last, Date().timeIntervalSince(last.taken) < Self.freshFor {
-            return fix(last)
+        let age = last.map { Date().timeIntervalSince($0.taken) } ?? .infinity
+        if age < Self.freshFor {
+            return last.map(fix)
+        }
+        // With "when in use", iOS may never answer an app in the background, and there the glasses are used most (ADR 0062).
+        if age < Self.usableFor || UIApplication.shared.applicationState != .active {
+            manager.requestLocation()  // for the next question
+            return age < Self.usableFor ? last.map(fix) : nil
         }
         generation += 1
         let mine = generation
