@@ -121,6 +121,16 @@ struct SettingsStoreTests {
         }
     }
 
+    @Test func aternisSpeaksFirstUntilTheUserTurnsItOff() {
+        withDefaults { defaults in
+            #expect(SettingsStore(defaults: defaults).speaksFirst)
+
+            SettingsStore(defaults: defaults).speaksFirst = false
+
+            #expect(!SettingsStore(defaults: defaults).speaksFirst)
+        }
+    }
+
     // MARK: The wait after the last words (ADR 0051)
 
     @Test func theWaitIsTheOneOfTheLimitsUntilTheUserChanges() {

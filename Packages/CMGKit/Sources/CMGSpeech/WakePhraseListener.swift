@@ -3,6 +3,7 @@ import CMGAudio
 import CMGCore
 import Foundation
 import Observation
+import os
 import Speech
 
 /// Listens for "Hey Aternis" while armed mode is on, and sends `.wakePhrase` when it hears it.
@@ -43,6 +44,12 @@ public final class WakePhraseListener: TriggerSource {
     public private(set) var status = "off"
     /// The last words the recogniser heard while listening for the phrase.
     public private(set) var lastHeard = ""
+    /// The audio thread writes it.
+    private let quiet = OSAllocatedUnfairLock(initialState: QuietTime())
+    /// How long the microphone has heard no voice (ADR 0066). Nil when this listener does not have the microphone.
+    public var quietTime: Duration? {
+        quiet.withLock { $0.lasted(until: .now) }
+    }
 
     /// - Parameter settle: How long the phrase must stay in the text. Apple often writes the name for a moment and then
     ///   corrects it to "eternity" or "attorney". Measured at real speed: ADR 0045.
@@ -113,7 +120,7 @@ public final class WakePhraseListener: TriggerSource {
         })
         do {
             // A route change rebuilds the engine without the tap, and armed mode stays on, so nobody else starts the listener again.
-            try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request)), onLost: { [weak self] in
+            try engine.startInputTap(Self.appending(to: WakeRequestBox(request: request), listeningWith: quiet), onLost: { [weak self] in
                 self?.listenAgainAfterLostTap()
             })
         } catch {
@@ -174,6 +181,7 @@ public final class WakePhraseListener: TriggerSource {
         if let text, text != lastHeard {
             lastHeard = text
             lastTextAt = .now
+            quiet.withLock { $0.hearWords(at: .now) }
         }
         if let failure {
             status = "recogniser ended: \(failure)"
@@ -292,9 +300,20 @@ public final class WakePhraseListener: TriggerSource {
     }
 
     /// Made outside the main actor on purpose. iOS calls the tap consumer on an audio thread.
-    private nonisolated static func appending(to box: WakeRequestBox) -> @Sendable (AVAudioPCMBuffer) -> Void {
+    nonisolated static func appending(
+        to box: WakeRequestBox,
+        listeningWith quiet: OSAllocatedUnfairLock<QuietTime>
+    ) -> @Sendable (AVAudioPCMBuffer) -> Void {
         { buffer in
             box.request.append(buffer)
+            // Nil when the samples are not 32-bit floats, which the engine uses. Then news waits until it is too old.
+            guard let channel = buffer.floatChannelData?[0] else {
+                return
+            }
+            let samples = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+            let sampleRate = buffer.format.sampleRate
+            // Unchecked, because a pointer is not Sendable. It does not leave this call.
+            quiet.withLockUnchecked { $0.hear(samples, sampleRate: sampleRate, at: .now) }
         }
     }
 
@@ -311,7 +330,7 @@ public final class WakePhraseListener: TriggerSource {
 }
 
 /// Carries the request to the tap block, as `SystemTranscriber` does.
-private final class WakeRequestBox: @unchecked Sendable {
+final class WakeRequestBox: @unchecked Sendable {
     let request: SFSpeechAudioBufferRecognitionRequest
 
     init(request: SFSpeechAudioBufferRecognitionRequest) {

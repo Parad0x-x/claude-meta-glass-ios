@@ -1,7 +1,9 @@
+import AVFAudio
 import CMGAudio
 import CMGCore
 @testable import CMGSpeech
 import Foundation
+import os
 import Speech
 import Testing
 
@@ -20,6 +22,21 @@ struct WakePhraseListenerTests {
         #expect(WakePhraseListener.listeningStatus(isOnDevice: true, hasModel: false, modelFailure: "no space")
             == "listening (on device, name training failed: no space)")
         #expect(WakePhraseListener.listeningStatus(isOnDevice: false, hasModel: false, modelFailure: nil) == "listening (Apple server)")
+    }
+
+    /// News waits for a quiet moment (ADR 0066). `QuietTimeTests` has the tests of what is quiet.
+    @Test func theTapHearsThatNobodyTalks() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let silence = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600))
+        silence.frameLength = 1_600
+        let quiet = OSAllocatedUnfairLock(initialState: QuietTime())
+        let consume = WakePhraseListener.appending(
+            to: WakeRequestBox(request: SFSpeechAudioBufferRecognitionRequest()), listeningWith: quiet)
+        #expect(quiet.withLock { $0.lasted(until: .now) } == nil)
+
+        consume(silence)
+
+        #expect(quiet.withLock { $0.lasted(until: .now) } != nil)
     }
 
     /// A restart in the middle of a sentence cuts "Hey Aternis" in two, and neither half is the phrase.

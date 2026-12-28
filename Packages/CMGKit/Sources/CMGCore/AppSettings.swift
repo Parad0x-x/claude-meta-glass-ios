@@ -15,7 +15,7 @@ public protocol TokenStore: Sendable {
 }
 
 /// The plain settings of the app: where the gateway is, the language of speech, the wait after the last words, the glasses, and
-/// the switches for armed mode and the PC voice.
+/// the switches for armed mode, the PC voice and news.
 /// It keeps them in `UserDefaults`. It never keeps the token, because that is a secret (see `TokenStore`).
 public final class SettingsStore: @unchecked Sendable {
     private enum Key {
@@ -26,6 +26,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let pcVoice = "cmg.pcVoice"
         static let silenceWait = "cmg.silenceWait"
         static let interruptsByTalking = "cmg.interruptsByTalking"
+        static let speaksFirst = "cmg.speaksFirst"
         static let glassesID = "cmg.glassesID"
         static let glassesName = "cmg.glassesName"
     }
@@ -100,6 +101,12 @@ public final class SettingsStore: @unchecked Sendable {
     public var interruptsByTalking: Bool {
         get { defaults.object(forKey: Key.interruptsByTalking) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.interruptsByTalking) }
+    }
+
+    /// True when Aternis may start to speak without a question (ADR 0066). It is on until the user turns it off.
+    public var speaksFirst: Bool {
+        get { defaults.object(forKey: Key.speaksFirst) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.speaksFirst) }
     }
 
     /// The values that the user can choose for `silenceWait`.

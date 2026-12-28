@@ -4,7 +4,7 @@ import CMGSpeech
 import SwiftUI
 
 /// The Settings screen: gateway address, gateway token, language, wait after the last words, PC voice, glasses, armed mode,
-/// camera and watch.
+/// news, camera and watch.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
 /// The address, the language, the wait and the switches go to `SettingsStore` as soon as they change.
@@ -15,6 +15,8 @@ struct SettingsView: View {
     /// Follows the switch for armed mode and the choice of the glasses at once.
     let voice: VoiceSession
     let watch: WatchHeart
+    /// Follows its switch at once.
+    let news: NewsListener
 
     @Environment(\.dismiss) private var dismiss
     @State private var address: String
@@ -24,6 +26,7 @@ struct SettingsView: View {
     @State private var interruptsByTalking: Bool
     @State private var isArmedModeOn: Bool
     @State private var isPCVoiceOn: Bool
+    @State private var speaksFirst: Bool
     /// The ID of the chosen glasses, or nil for "Automatic".
     @State private var glassesID: String?
     /// The headsets to choose from. The chosen one is always in it, or the picker shows nothing.
@@ -37,15 +40,17 @@ struct SettingsView: View {
     @State private var languageOptions: [String]
     private let supportedLanguages: [String]
 
-    init(settings: SettingsStore, tokens: any TokenStore, voice: VoiceSession, watch: WatchHeart) {
+    init(settings: SettingsStore, tokens: any TokenStore, voice: VoiceSession, watch: WatchHeart, news: NewsListener) {
         self.settings = settings
         self.tokens = tokens
         self.voice = voice
         self.watch = watch
+        self.news = news
         _silenceWait = State(initialValue: settings.silenceWait)
         _interruptsByTalking = State(initialValue: settings.interruptsByTalking)
         _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
         _isPCVoiceOn = State(initialValue: settings.isPCVoiceOn)
+        _speaksFirst = State(initialValue: settings.speaksFirst)
         _glassesID = State(initialValue: settings.glasses?.id)
         _glassesChoices = State(initialValue: settings.glassesChoices(connected: []))
         _address = State(initialValue: settings.gatewayAddress)
@@ -68,6 +73,7 @@ struct SettingsView: View {
                 voiceSection
                 glassesSection
                 armedSection
+                newsSection
                 CameraSection()
                 WatchSection(heart: watch)
             }
@@ -99,6 +105,10 @@ struct SettingsView: View {
         }
         .onChange(of: isPCVoiceOn) { _, isOn in
             settings.isPCVoiceOn = isOn
+        }
+        .onChange(of: speaksFirst) { _, isOn in
+            settings.speaksFirst = isOn
+            news.isOn = isOn
         }
         .onChange(of: glassesID) { _, newID in
             settings.glasses = glassesChoices.first { $0.id == newID }
@@ -230,6 +240,14 @@ struct SettingsView: View {
             To start it without opening the app: in Shortcuts, Automation, choose Bluetooth and your glasses, then "Run Immediately" \
             and the action "Listen for Hey Aternis".
             """)
+        }
+    }
+
+    private var newsSection: some View {
+        Section {
+            Toggle("Let Aternis speak first", isOn: $speaksFirst)
+        } footer: {
+            Text("In armed mode, Aternis tells you its news by itself, after a soft tone and only when nobody has talked for a moment.")
         }
     }
 

@@ -5,6 +5,7 @@ import CMGGateway
 import CMGGlasses
 import CMGSpeech
 import CMGTriggers
+import Network
 import SwiftUI
 
 /// Entry point of the app. It creates the real parts and hands them to the views.
@@ -51,6 +52,8 @@ final class AppComposition {
     private let listeningActivity = ListeningActivity()
     /// "Hey Aternis". It listens only while armed mode holds the glasses microphone and no turn runs (ADR 0044).
     let wakePhrase: WakePhraseListener
+    /// Lets Aternis speak first while armed mode is on (ADR 0066).
+    let news: NewsListener
 
     init() {
         let settings = SettingsStore(defaults: .standard)
@@ -78,7 +81,8 @@ final class AppComposition {
             glasses: { settings.glassesRule }
         )
 
-        wakePhrase = WakePhraseListener(engine: engine, locale: { settings.localeIdentifier })
+        let wakePhrase = WakePhraseListener(engine: engine, locale: { settings.localeIdentifier })
+        self.wakePhrase = wakePhrase
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
@@ -102,8 +106,17 @@ final class AppComposition {
             wantsAnswerAudio: { settings.isPCVoiceOn },
             limits: { settings.listeningLimits }
         )
+        news = NewsListener(
+            gateway: gateway,
+            coordinator: coordinator,
+            voice: voice,
+            clock: clock,
+            isOn: settings.speaksFirst,
+            quietTime: { wakePhrase.quietTime }
+        )
         observeAudioSession()
         followMediaButton()
+        followNetwork()
         voice.onArmedState = { [listeningActivity] in listeningActivity.follow($0) }
         followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator, interruptsByTalking: { settings.interruptsByTalking })
     }
@@ -131,6 +144,15 @@ final class AppComposition {
         Task { [mediaButton, coordinator] in
             for await kind in mediaButton.events {
                 coordinator.trigger(from: kind)
+            }
+        }
+    }
+
+    /// Tells the listener for news when the phone has a network again, for as long as the app runs.
+    private func followNetwork() {
+        Task { [news] in
+            for await path in NWPathMonitor() {
+                news.networkChanged(isThere: path.status == .satisfied)
             }
         }
     }
