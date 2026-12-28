@@ -31,6 +31,7 @@ The mapping from the plan's names to the names in the code is in [`docs/decision
 | iPhone with iOS 17.2 or later | Running the app | The minimum version of Meta's toolkit. |
 | Apple account, free | Voice (Milestones 2 to 4) | Xcode can install the app on your own phone. The app stops working after 7 days and must be installed again. |
 | Verified Meta developer account and linked test account | Optional glasses camera | Fix11 uses Bluetooth Classic with a free Apple account. See [ADR 0054](docs/adr/0054-opt-in-bluetooth-camera.md). |
+| Apple Watch with watchOS 10 or later, and the watchOS platform in Xcode (Settings, Components) | Optional heart rate. Xcode needs the platform for every build. | See [ADR 0064](docs/adr/0064-measure-the-heart-rate-when-asked.md). |
 | Ray-Ban Meta glasses, paired in the Meta AI app | Everything | Update the glasses firmware and the Meta AI app first. |
 
 ## Build and install
@@ -142,6 +143,7 @@ claude-meta-glass-ios/
 │   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
 │                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode), AudioCheckSection; later DebugView
+├── ClaudeMetaGlassWatch/    the watch app: measures the heart rate when the phone asks
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
@@ -434,10 +436,38 @@ Milestone 4 is done when:
 ### Voice with the Fix11 gateway
 
 1. Confirm the gateway is reachable, turn on armed mode and say "Hey Aternis, what's this?" Expect a short spoken notice, a brief recording, then a description after the light turns off. Repeat with the phone locked. Try a label with small text. When the light stays on after the picture, the answer waits for it up to 10 seconds (ADR 0060): write down whether you heard all of it.
-2. Say "Hey Aternis, clip this" while moving the label. Expect a notice, about ten seconds of recording, then a spoken result. Start another clip and press **Stop recording** on the phone during capture. Expect the light to go out, the turn to end and no partial clip to be sent. Ask a voice question to confirm audio recovered. Then tap the glasses once during a clip: expect the recording to go on, or a true sentence within 40 seconds. When a look ends without any sentence, write that down with the time.
+2. Say "Hey Aternis, clip this" while moving the label. Expect a notice, about ten seconds of recording, then a spoken result. Start another clip and press **Stop** on the phone during capture. Expect the light to go out, the turn to end and no partial clip to be sent. Ask a voice question to confirm audio recovered. Then tap the glasses once during a clip: expect the recording to go on, or a true sentence within 40 seconds. When a look ends without any sentence, write that down with the time.
 3. Play music and repeat the picture and clip requests. Expect music to pause for the response and resume after the turn. Check the next wake phrase works.
 4. With Tailscale connected and mobile data available, switch off Wi-Fi and repeat one picture request. Check that the private gateway still answers. Restore Wi-Fi. Record all results below.
 5. Turn off **Use the glasses camera** and ask "what's this?" again. Expect the gateway to say that the switch is off (ADR 0059). Turn it on again and expect **Ready** within a few seconds.
+
+## Apple Watch check
+
+[ADR 0064](docs/adr/0064-measure-the-heart-rate-when-asked.md) says what is not certain yet. Stop at the first step that fails and write down its exact words.
+
+### On the Mac
+
+1. In Xcode, Settings, Components, install the watchOS platform. Expect `make build` and `make test` to pass. This is the first time that the watch app and `PhoneWatchLink` are compiled.
+2. Connect the iPhone to Xcode, with the watch paired to it, unlocked and near. Open Window, Devices and Simulators (Device Hub in newer versions). Expect the watch under the iPhone. Trust the Mac on the watch when it asks.
+3. On the watch: Settings, Privacy & Security, Developer Mode, on. The switch appears only after step 2. The watch restarts; confirm and enter its passcode.
+4. In Xcode, look at Signing & Capabilities of `ClaudeMetaGlass`, `ClaudeMetaGlassWidget` and `ClaudeMetaGlassWatch`. Expect your team and no red text. If Xcode refuses HealthKit for a personal team, stop here and install nothing: the app on the phone stays as it is.
+5. Install the app on the iPhone. If it does not appear on the watch by itself, open the Watch app on the iPhone, find it under Available Apps and tap Install. If that fails, choose the scheme of the watch app in Xcode and run it on the watch.
+
+### The first reading
+
+1. Wear the watch. Open the app on it once and allow everything Health asks for. Expect "Ask through your glasses".
+2. On the iPhone, open the app, Settings, Apple Watch. Tap **Measure now** and allow Health. Expect "Ready" and a value within 30 seconds. Write down how many seconds it took. An error shows its code: write it down.
+3. Tap again after two minutes, with the app on the watch closed. Expect a value again.
+4. Take the watch off, wait two minutes and tap again. Expect "not_worn" after 30 seconds.
+
+### With the gateway
+
+1. Turn on armed mode, leave the app on the screen and ask "Hey Aternis, what's my heart rate?" Expect a short notice, then the value.
+2. Wait two minutes. Go to the Home Screen of the iPhone and ask again. Then wait two minutes, lock the phone and ask again. These two are the real question of this check.
+3. Ask again within a minute. Expect a faster answer, because the phone still gets readings.
+4. Ask, and press **Stop** on the phone during the wait. Expect the turn to end. Then ask something else.
+5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
+6. Look at the rings and at the list of workouts in Fitness before and after ten measurements. Expect no new workout. Write down what the rings did.
 
 ## Hardware results
 
@@ -502,3 +532,8 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Is small text readable in a photo from the stream? | 5 | Not tested yet |
 | Does photo capture work while the glasses microphone is active? | 5 | Not tested yet |
 | Does a second photo work after the camera was stopped? | 5 | Not tested yet |
+| Apple Watch: does Xcode sign HealthKit for the phone app and the watch app with a free account? | 5 | Not tested yet |
+| Apple Watch: seconds to the first reading, with the watch app closed | 5 | Not tested yet |
+| Apple Watch: does a measurement start with the phone app in the background, and with the phone locked? | 5 | Not tested yet |
+| Apple Watch: does a walk in the Workout app go on after a question? | 5 | Not tested yet |
+| Apple Watch: what do the rings and Fitness show after ten measurements? | 5 | Not tested yet |
