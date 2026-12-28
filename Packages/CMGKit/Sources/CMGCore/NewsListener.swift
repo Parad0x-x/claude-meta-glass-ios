@@ -26,6 +26,7 @@ public final class NewsListener {
     private let voice: VoiceSession
     private let clock: any TurnClock
     private let quietTime: @MainActor () -> Duration?
+    private let onWords: @MainActor ([UncommonWord]) -> Void
 
     /// The switch in Settings.
     public var isOn: Bool {
@@ -52,14 +53,17 @@ public final class NewsListener {
 
     /// Works for as long as the app runs.
     ///
-    /// - Parameter quietTime: How long the glasses microphone has heard no voice. Nil when it hears nothing.
+    /// - Parameters:
+    ///   - quietTime: How long the glasses microphone has heard no voice. Nil when it hears nothing.
+    ///   - onWords: Gets the uncommon words of the gateway on every new connection (ADR 0068).
     public init(
         gateway: any GatewayClient,
         coordinator: TurnCoordinator,
         voice: VoiceSession,
         clock: any TurnClock,
         isOn: Bool,
-        quietTime: @escaping @MainActor () -> Duration?
+        quietTime: @escaping @MainActor () -> Duration?,
+        onWords: @escaping @MainActor ([UncommonWord]) -> Void
     ) {
         self.gateway = gateway
         self.coordinator = coordinator
@@ -67,6 +71,7 @@ public final class NewsListener {
         self.clock = clock
         self.isOn = isOn
         self.quietTime = quietTime
+        self.onWords = onWords
         Task {
             while true {
                 follow()
@@ -125,6 +130,7 @@ public final class NewsListener {
                     }
                     switch event {
                     case .opened: openedAt = clock.now()
+                    case let .words(words): onWords(words)
                     case let .news(news): add(news)
                     case let .gone(id): waiting.removeAll { $0.id == id }
                     }

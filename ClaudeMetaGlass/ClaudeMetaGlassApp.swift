@@ -89,12 +89,13 @@ final class AppComposition {
         self.ownership = ownership
         self.voice = voice
         audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone, ownership: ownership)
+        let transcriber = SystemTranscriber(engine: engine)
         coordinator = TurnCoordinator(
             voice: voice,
             cues: engine,
             microphone: microphone,
             speech: SpeechRecognitionPermission(),
-            transcriber: SystemTranscriber(engine: engine),
+            transcriber: transcriber,
             // The sound of the answer plays through the same engine as the cues (ADR 0046).
             speaker: AnswerSpeaker(player: engine, systemVoice: SystemSpeaker(locale: { settings.localeIdentifier }), clock: clock),
             gateway: gateway,
@@ -112,7 +113,8 @@ final class AppComposition {
             voice: voice,
             clock: clock,
             isOn: settings.speaksFirst,
-            quietTime: { wakePhrase.quietTime }
+            quietTime: { wakePhrase.quietTime },
+            onWords: { transcriber.learn($0) }
         )
         observeAudioSession()
         followMediaButton()

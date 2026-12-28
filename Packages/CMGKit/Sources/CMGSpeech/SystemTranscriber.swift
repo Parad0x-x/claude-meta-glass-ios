@@ -55,6 +55,10 @@ public final class SystemTranscriber: Transcriber {
     /// The text of the question, also from the recognitions before the one that runs. The recogniser's queue writes it.
     private var transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
     private var sound = OSAllocatedUnfairLock(initialState: Sound())
+    /// Knows the uncommon words (ADR 0068). Nil until it is ready, a second or two after the words came, and when it failed.
+    private(set) var model: SFSpeechLanguageModel.Configuration?
+    private var learned: [UncommonWord]?
+    private var learning: Task<Void, Never>?
     /// Waits for a recogniser or a microphone that is not ready yet. `cancel()` stops it.
     private var waitForStart: Task<Void, Never>?
 
@@ -84,6 +88,24 @@ public final class SystemTranscriber: Transcriber {
             continuation.finish(throwing: error)
         }
         return stream
+    }
+
+    /// Teaches the recogniser the uncommon words of the gateway. The next question takes them when they are ready. The same words again
+    /// cost nothing.
+    public func learn(_ words: [UncommonWord]) {
+        guard words != learned else {
+            return
+        }
+        learned = words
+        learning = Task { [learning] in
+            // One after the other, because they use the same files.
+            await learning?.value
+            guard learned == words else {
+                return
+            }
+            model = nil
+            model = try? await QuestionModel.prepare(words)
+        }
     }
 
     public var timeSinceVoice: Duration? {
@@ -153,6 +175,10 @@ public final class SystemTranscriber: Transcriber {
         request.addsPunctuation = true
         // On the phone, the recognition needs no network, and Apple does not get the speech.
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        // Apple uses it only on the phone.
+        if recognizer.supportsOnDeviceRecognition, WakePhraseModel.isAvailable(for: locale) {
+            request.customizedLanguageModel = model
+        }
 
         lastID += 1
         let id = lastID
@@ -196,6 +222,13 @@ public final class SystemTranscriber: Transcriber {
     private func recognitionEnded(id: Int, locale: String, error: (any Error)?) {
         guard let old = recognition, old.id == id else {
             // `cancel()` or a new recognition came first.
+            return
+        }
+        if !hasWords, old.request.customizedLanguageModel != nil, error.flatMap({ recognitionFailure(for: $0) }) != nil {
+            // Perhaps the model is the reason, so this question and the ones after it go on without it.
+            model = nil
+            replace(old)
+            startSoon(old.recognizer, locale: locale, sendingTo: old.continuation)
             return
         }
         guard hasWords else {

@@ -21,6 +21,13 @@ struct NewsListenerTests {
     private let coordinator: TurnCoordinator
     private let microphone = FakeQuiet()
     private let news: NewsListener
+    private let learned = Learned()
+
+    /// The words that the recogniser got.
+    @MainActor
+    private final class Learned {
+        var lists: [[UncommonWord]] = []
+    }
 
     /// How long the glasses microphone has heard no voice.
     @MainActor
@@ -47,7 +54,8 @@ struct NewsListenerTests {
             sessionID: "session-1"
         )
         news = NewsListener(
-            gateway: gateway, coordinator: coordinator, voice: voice, clock: clock, isOn: true, quietTime: { [microphone] in microphone.time })
+            gateway: gateway, coordinator: coordinator, voice: voice, clock: clock, isOn: true, quietTime: { [microphone] in microphone.time },
+            onWords: { [learned] in learned.lists.append($0) })
     }
 
     /// Arms, and returns when the connection is there.
@@ -97,6 +105,16 @@ struct NewsListenerTests {
 
         await voice.setArmed(true)
         await waitUntil { gateway.newsConnections.count == 2 }
+    }
+
+    /// ADR 0068. They are no news, so nothing is told.
+    @Test func theWordsOfTheGatewayGoToTheRecogniser() async {
+        await connect()
+        let words = [UncommonWord(text: "hamartia", sounds: ["h @ m \"A r t i @"])]
+        gateway.sendNews(.words(words))
+        await pass(.seconds(60))
+        #expect(learned.lists == [words])
+        #expect(asked.isEmpty)
     }
 
     @Test func theSwitchTurnsItOffAndOn() async {

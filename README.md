@@ -2,7 +2,7 @@
 
 A personal iPhone app that lets you talk through Ray-Ban Meta glasses. Fix11 adds an optional glasses camera for a compatible gateway.
 
-The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)) and the time zone of the phone, so that times are right where you are ([ADR 0067](docs/adr/0067-send-the-time-zone.md)), and speaks the answer in the glasses speakers. When the glasses were folded or taken off, the next question says so, and the gateway can check again who wears them. Without folding, the app notices it only while **Use the glasses camera** is on in Settings and Meta AI knows the app ([ADR 0065](docs/adr/0065-notice-glasses-that-are-taken-off.md)). With a gateway that supports it, the app also speaks first: in armed mode it hears that there is news, waits until nobody talks, plays a soft tone and tells it ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)). The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
+The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)) and the time zone of the phone, so that times are right where you are ([ADR 0067](docs/adr/0067-send-the-time-zone.md)), and speaks the answer in the glasses speakers. When the glasses were folded or taken off, the next question says so, and the gateway can check again who wears them. Without folding, the app notices it only while **Use the glasses camera** is on in Settings and Meta AI knows the app ([ADR 0065](docs/adr/0065-notice-glasses-that-are-taken-off.md)). With a gateway that supports it, the app also speaks first: in armed mode it hears that there is news, waits until nobody talks, plays a soft tone and tells it ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)). Over the same connection the gateway sends uncommon words, such as the names of your projects, and the app teaches them to the speech recogniser on the phone ([ADR 0068](docs/adr/0068-learn-uncommon-words-for-questions.md)). The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
 
 This is a personal build, installed from Xcode. It is not for the App Store.
 
@@ -469,6 +469,17 @@ Milestone 4 is done when:
 4. Ask, and press **Stop** on the phone during the wait. Expect the turn to end. Then ask something else.
 5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
 6. Look at the rings and at the list of workouts in Fitness before and after ten measurements. Expect no new workout. Write down what the rings did.
+
+## Check that the app knows uncommon words
+
+This needs a gateway that sends `words` ([ADR 0068](docs/adr/0068-learn-uncommon-words-for-questions.md)). Turn on armed mode, with "Let Aternis speak first" on in Settings, and wait half a minute.
+
+1. Ask "What does hamartia mean?", "What is a zeugma?" and "What is Kubernetes?", one right after the other.
+   - Expected: the Home screen shows the words as written here, and the answer is about them.
+2. Ask a question with the name of one of your projects, and one with "Aternis" in the middle.
+   - Expected: both names are written right.
+3. Ask five ordinary questions.
+   - Expected: they are written as well as before, and the start sound comes as fast as before. Write down any uncommon word that you did not say.
 
 ## Check that Aternis speaks first
 

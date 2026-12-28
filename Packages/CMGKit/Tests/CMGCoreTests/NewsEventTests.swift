@@ -9,6 +9,12 @@ struct NewsEventTests {
         #expect(NewsEvent(name: "gone", data: #"{"id":"n12"}"#) == .gone(id: "n12"))
     }
 
+    /// ADR 0068.
+    @Test func theGatewaySendsUncommonWords() {
+        #expect(NewsEvent(name: "words", data: #"{"words":[{"text":"hamartia","sounds":["h @ m \"A r t i @"]},{"text":"zeugma","sounds":[],"new":1}]}"#)
+            == .words([UncommonWord(text: "hamartia", sounds: ["h @ m \"A r t i @"]), UncommonWord(text: "zeugma", sounds: [])]))
+    }
+
     /// A newer gateway does not break the app, and neither does the rest of a time.
     @Test func unknownKindsAndFieldsAreFine() {
         #expect(NewsEvent(name: "news", data: #"{"id":"n1","kind":"moon","expires_seconds":90.5,"colour":{"a":[1]}}"#)
@@ -23,6 +29,8 @@ struct NewsEventTests {
         ("news", "not JSON"),
         ("news", ""),
         ("gone", "{}"),
+        ("words", "{}"),
+        ("words", #"{"words":["hamartia"]}"#),
     ])
     func anEventThatTheAppCannotReadIsNone(name: String, data: String) {
         #expect(NewsEvent(name: name, data: data) == nil)

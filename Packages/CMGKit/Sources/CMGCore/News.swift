@@ -16,6 +16,8 @@ public struct News: Sendable, Equatable {
 public enum NewsEvent: Sendable, Equatable {
     /// The gateway has accepted the connection. The client sends this one, not the gateway.
     case opened
+    /// What the recogniser has to learn for questions (ADR 0068).
+    case words([UncommonWord])
     case news(News)
     /// It was told in another way, or is not true any more.
     case gone(id: String)
@@ -25,6 +27,16 @@ public enum NewsEvent: Sendable, Equatable {
         struct Fields: Decodable {
             let id: String
             let expires_seconds: Double?
+        }
+        struct Words: Decodable {
+            let words: [UncommonWord]
+        }
+        if name == "words" {
+            guard let list = try? JSONDecoder().decode(Words.self, from: Data(data.utf8)) else {
+                return nil
+            }
+            self = .words(list.words)
+            return
         }
         guard let fields = try? JSONDecoder().decode(Fields.self, from: Data(data.utf8)) else {
             return nil
