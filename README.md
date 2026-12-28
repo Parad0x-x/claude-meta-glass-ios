@@ -480,6 +480,8 @@ This needs a gateway that knows `confirm` ([ADR 0068](docs/adr/0068-ask-on-the-w
 4. With the gateway, phone locked: put the glasses on and ask very shortly and softly for something personal, for example "any new texts?". When Aternis is not sure, expect "Is that you, sir?" and the tap on the wrist. Tap Yes and expect the answer. Ask again and expect no question.
 5. Fold the glasses, unfold them and do the same with No. Expect to be greeted as a guest. Say the code word and expect to be the owner again.
 6. Turn on a Focus and repeat step 2. Write down if the notification still comes.
+7. Leave the app open, tap **Try it** and wait until the banner has gone. Open Notification Center, tap Yes there and expect "You said yes after ... seconds".
+8. With "Use the glasses camera" on, repeat step 4, but take the glasses off without folding them, wait 5 seconds and only then tap Yes. Expect the question for the code word, not the answer.
 
 ## Check that Aternis speaks first
 
