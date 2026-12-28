@@ -42,9 +42,11 @@ public final class SystemTranscriber: Transcriber {
     }
 
     /// What the microphone hears besides the words. The audio thread writes it.
-    private struct Sound {
+    struct Sound {
         var activity = VoiceActivity()
         var lastVoice: ContinuousClock.Instant?
+        /// For the gateway, which tells who speaks (ADR 0063).
+        var recording = VoiceRecording()
     }
 
     private let engine: AudioEngineController
@@ -86,6 +88,19 @@ public final class SystemTranscriber: Transcriber {
 
     public var timeSinceVoice: Duration? {
         sound.withLock { $0.lastVoice }.map { $0.duration(to: .now) }
+    }
+
+    public var isWaitingForTheUser: Bool {
+        get { sound.withLock { $0.recording.isWaitingForTheUser } }
+        set { sound.withLock { $0.recording.isWaitingForTheUser = newValue } }
+    }
+
+    public func takeVoice() -> VoiceRecording {
+        // Made before the lock, because the audio thread waits for it. A swap leaves no second reference to the memory: with one,
+        // the audio thread would have to copy it.
+        var recording = VoiceRecording()
+        sound.withLockUnchecked { swap(&$0.recording, &recording) }
+        return recording
     }
 
     /// How long a turn waits for a recogniser or a microphone: 8 checks, 250 ms apart, 2 s in all.
@@ -136,7 +151,7 @@ public final class SystemTranscriber: Transcriber {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
-        // On the phone, the speech stays on the phone and needs no network.
+        // On the phone, the recognition needs no network, and Apple does not get the speech.
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
 
         lastID += 1
@@ -217,6 +232,10 @@ public final class SystemTranscriber: Transcriber {
     }
 
     public func cancel() {
+        // At the end, when the tap adds nothing any more.
+        defer {
+            _ = takeVoice()
+        }
         waitForStart?.cancel()
         waitForStart = nil
         guard let recognition else {
@@ -232,7 +251,7 @@ public final class SystemTranscriber: Transcriber {
     }
 
     /// Made outside the main actor on purpose. iOS calls the tap consumer on an audio thread.
-    private nonisolated static func appendingBuffers(
+    nonisolated static func appendingBuffers(
         to box: RequestBox,
         listeningWith sound: OSAllocatedUnfairLock<Sound>
     ) -> @Sendable (AVAudioPCMBuffer) -> Void {
@@ -246,9 +265,11 @@ public final class SystemTranscriber: Transcriber {
             let sampleRate = buffer.format.sampleRate
             // Unchecked, because a pointer is not Sendable. It does not leave this call.
             sound.withLockUnchecked { sound in
-                if sound.activity.hear(samples, sampleRate: sampleRate) {
+                let isVoice = sound.activity.hear(samples, sampleRate: sampleRate)
+                if isVoice {
                     sound.lastVoice = .now
                 }
+                sound.recording.add(samples, sampleRate: sampleRate, isVoice: isVoice)
             }
         }
     }
@@ -286,7 +307,7 @@ public final class SystemTranscriber: Transcriber {
 ///
 /// `@unchecked Sendable`: the tap thread appends buffers while the main actor may end the audio.
 /// Apple's own sample appends from the tap thread in the same way.
-private final class RequestBox: @unchecked Sendable {
+final class RequestBox: @unchecked Sendable {
     let request: SFSpeechAudioBufferRecognitionRequest
 
     init(request: SFSpeechAudioBufferRecognitionRequest) {

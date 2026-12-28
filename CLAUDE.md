@@ -1,6 +1,6 @@
 # CLAUDE.md: claude-meta-glass-ios
 
-This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI. You talk to Claude through Ray-Ban Meta glasses. The app listens through the glasses microphone and turns speech into text on the phone. It sends the text, and later photos, to the gateway. It speaks the answer in the glasses speakers.
+This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI. You talk to Claude through Ray-Ban Meta glasses. The app listens through the glasses microphone and turns speech into text on the phone. It sends the text, up to 4 seconds of the voice (ADR 0063), and later photos, to the gateway. It speaks the answer in the glasses speakers.
 
 ## Read first
 
@@ -23,7 +23,7 @@ Milestone 4 (hands-free trigger and background): the code is done. It added arme
 - `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and `Intents/` (`StartListeningIntent`, `StartArmedIntent` with its Live Activity, and the Siri phrases).
 - `ClaudeMetaGlassWidget/`: draws the Live Activity "Listening" (ADR 0061).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the parts that decide when a question is complete (`SpokenText`, `VoiceActivity`, `TranscriptJoiner`, ADR 0051), `OverheardSpeech` (tells the words of the user from the voice of the app, ADR 0052), `CameraSetup` (the step that keeps the glasses camera from being ready, ADR 0059), the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the parts that decide when a question is complete (`SpokenText`, `VoiceActivity`, `TranscriptJoiner`, ADR 0051), `OverheardSpeech` (tells the words of the user from the voice of the app, ADR 0052), `VoiceRecording` (the voice of a question for the gateway, ADR 0063), `CameraSetup` (the step that keeps the glasses camera from being ready, ADR 0059), the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
   - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
   - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
@@ -42,7 +42,7 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 508 of 678, in seconds. Run it after every change (ADR 0048):
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 531 of 702, in seconds. Run it after every change (ADR 0048):
 
 ```
 wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh

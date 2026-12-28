@@ -2,7 +2,7 @@
 
 A personal iPhone app that lets you talk through Ray-Ban Meta glasses. Fix11 adds an optional glasses camera for a compatible gateway.
 
-The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway and speaks the answer in the glasses speakers. The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
+The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)), and speaks the answer in the glasses speakers. The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
 
 This is a personal build, installed from Xcode. It is not for the App Store.
 

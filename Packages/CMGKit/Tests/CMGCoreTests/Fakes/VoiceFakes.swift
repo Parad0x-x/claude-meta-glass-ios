@@ -1,4 +1,5 @@
 import CMGCore
+import Foundation
 import os
 import Testing
 
@@ -28,6 +29,12 @@ final class FakeTranscriber: Transcriber {
     private(set) var isTranscribing = false
     /// The test sets it. It does not grow with the clock of the test.
     var timeSinceVoice: Duration?
+    /// What the microphone has kept. A test adds to it with `speak(_:)`.
+    private(set) var voice = VoiceRecording()
+    var isWaitingForTheUser: Bool {
+        get { voice.isWaitingForTheUser }
+        set { voice.isWaitingForTheUser = newValue }
+    }
 
     init(log: CallLog) {
         self.log = log
@@ -38,11 +45,23 @@ final class FakeTranscriber: Transcriber {
         let (stream, continuation) = AsyncThrowingStream<TranscriptUpdate, any Error>.makeStream()
         self.continuation = continuation
         isTranscribing = true
+        voice = VoiceRecording()
         return stream
+    }
+
+    func takeVoice() -> VoiceRecording {
+        defer { voice = VoiceRecording() }
+        return voice
+    }
+
+    /// A voice of half a second. All its samples have this value, so a test knows it again.
+    func speak(_ value: Float) {
+        [Float](repeating: value, count: 8_000).withUnsafeBufferPointer { voice.add($0, sampleRate: 16_000, isVoice: true) }
     }
 
     func cancel() {
         log.append("transcriber.cancel")
+        voice = VoiceRecording()
         isTranscribing = false
         continuation?.finish()
         continuation = nil
@@ -62,6 +81,12 @@ final class FakeTranscriber: Transcriber {
     func fail(_ error: any Error) {
         continuation?.finish(throwing: error)
     }
+}
+
+/// What the gateway gets for `FakeTranscriber.speak(_:)`.
+func pcm(_ value: Float) -> Data {
+    let sample = Int16((value * 32_767).rounded())
+    return Data((0 ..< 8_000).flatMap { _ in [UInt8(truncatingIfNeeded: sample), UInt8(truncatingIfNeeded: sample >> 8)] })
 }
 
 /// A speaker that keeps the contract of `Speaker`: a sentence that `stopNow()` dropped never starts,

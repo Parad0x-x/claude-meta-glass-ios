@@ -118,6 +118,7 @@ struct TurnCoordinatorLookTests {
         await ask()
         #expect(gateway.requests.first?.camera == true)
         #expect(gateway.requests.first?.cameraProblem == nil)
+        #expect(gateway.requests.first?.voice != nil)
         clock.advance(by: .seconds(1))
         gateway.send(.delta("Recording, sir."))
         await waitUntil { coordinator.answer == "Recording, sir." }

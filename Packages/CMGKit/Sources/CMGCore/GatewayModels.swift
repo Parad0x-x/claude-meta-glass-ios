@@ -23,10 +23,13 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let media: TurnMedia?
     /// Where the phone is, when the owner allowed it. Nil leaves the field out, and the gateway then uses no position.
     public let location: PhoneFix?
+    /// How the question sounded. Only a question without media has it: the gateway knows the voice by then (ADR 0063).
+    public let voice: TurnVoice?
 
     public init(
         sessionID: String, text: String, locale: String, audio: String? = nil,
-        camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil, location: PhoneFix? = nil
+        camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil, location: PhoneFix? = nil,
+        voice: TurnVoice? = nil
     ) {
         self.sessionID = sessionID
         self.text = text
@@ -38,6 +41,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         self.cameraProblem = problem?.step
         cameraDetail = problem?.detail.map(shortDetail)
         self.media = media
+        self.voice = media == nil ? voice : nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -50,6 +54,30 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case cameraDetail = "camera_detail"
         case media
         case location
+        case voice
+    }
+}
+
+/// The voice of one question, so the gateway can tell who speaks (ADR 0063). JSONEncoder writes the sound as base64.
+public struct TurnVoice: Sendable, Equatable, Encodable {
+    /// The format of `data`: mono, 16 bits signed, the low byte first, 16 kHz.
+    public let format = "pcm_s16le_16000"
+    /// Only the parts with a voice, at most 4 seconds. Empty when nothing could be kept.
+    public let data: Data
+    /// Names one wearing of the glasses: another value each time they connect. It tells nothing about the glasses.
+    public let wearing: String
+    /// True when the question began while the app spoke, so its voice can be in `data`. Nil leaves the field out.
+    public let overAnswer: Bool?
+
+    public init(data: Data, wearing: String, isOverAnswer: Bool = false) {
+        self.data = data
+        self.wearing = wearing
+        overAnswer = isOverAnswer ? true : nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, data, wearing
+        case overAnswer = "over_answer"
     }
 }
 

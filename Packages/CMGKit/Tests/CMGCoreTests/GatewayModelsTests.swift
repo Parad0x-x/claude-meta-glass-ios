@@ -93,6 +93,31 @@ struct GatewayModelsTests {
         #expect(TurnMedia(kind: .photo, result: .success(recording), detail: "old").detail == nil)
     }
 
+    @Test func theVoiceIsSentWithTheGatewayKeys() throws {
+        let voice = TurnVoice(data: Data([0, 1, 255]), wearing: "w-1", isOverAnswer: true)
+        let sent = try #require(keys(TurnRequest(sessionID: "a", text: "Hi", locale: "en", voice: voice))["voice"] as? [String: Any])
+        #expect(sent.count == 4)
+        #expect(sent["format"] as? String == "pcm_s16le_16000")
+        #expect(sent["data"] as? String == "AAH/")
+        #expect(sent["wearing"] as? String == "w-1")
+        #expect(sent["over_answer"] as? Bool == true)
+    }
+
+    @Test func withoutASoundTheVoiceHasEmptyDataAndNoOverAnswer() throws {
+        let request = TurnRequest(sessionID: "a", text: "Hi", locale: "en", voice: TurnVoice(data: Data(), wearing: "w-1"))
+        let sent = try #require(keys(request)["voice"] as? [String: String])
+        #expect(sent == ["format": "pcm_s16le_16000", "data": "", "wearing": "w-1"])
+        #expect(try keys(TurnRequest(sessionID: "a", text: "Hi", locale: "en"))["voice"] == nil)
+    }
+
+    @Test func aRecordingIsSentWithoutTheVoice() throws {
+        let request = TurnRequest(
+            sessionID: "a", text: "Look", locale: "en", media: TurnMedia(kind: .photo, result: .failure(.timeout)),
+            voice: TurnVoice(data: Data([1, 2]), wearing: "w-1")
+        )
+        #expect(try keys(request)["voice"] == nil)
+    }
+
     @Test func gatewayErrorCodesUseTheGatewayNames() {
         #expect(GatewayError.Code.badRequest.rawValue == "bad_request")
         #expect(GatewayError.Code.payloadTooLarge.rawValue == "payload_too_large")
