@@ -57,6 +57,8 @@ public enum Cue: String, Sendable, CaseIterable {
     case confirm
     /// The app stops listening.
     case end
+    /// Aternis is about to speak although nobody asked (ADR 0066).
+    case news
 }
 
 /// Configures, activates and watches the app's audio session.

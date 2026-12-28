@@ -73,3 +73,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0063](0063-send-the-voice-of-a-question.md) | Send the voice of a question, and a name for each wearing of the glasses | Accepted |
 | [0064](0064-measure-the-heart-rate-when-asked.md) | Measure the heart rate on the watch when the gateway asks, and stop soon after | Accepted |
 | [0065](0065-notice-glasses-that-are-taken-off.md) | Notice glasses that are taken off and not folded | Accepted |
+| [0066](0066-let-aternis-speak-first.md) | Let Aternis speak first, over one quiet connection and in a good moment | Accepted |

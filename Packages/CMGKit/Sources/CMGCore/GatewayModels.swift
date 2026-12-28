@@ -7,8 +7,10 @@ import Foundation
 public struct TurnRequest: Sendable, Equatable, Encodable {
     /// The conversation. The gateway keeps the history, the app keeps only this ID.
     public let sessionID: String
-    /// What the user said, as text.
-    public let text: String
+    /// What the user said, as text. Nil when the request asks for news.
+    public let text: String?
+    /// The ID of the news to tell. The user has said nothing then (ADR 0066).
+    public let news: String?
     /// The language of the text, for example `en-US`.
     public let locale: String
     /// `AnswerAudio.requestFormat` asks the gateway to send the answer as sound too. Nil leaves the field out.
@@ -29,12 +31,13 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let voice: TurnVoice?
 
     public init(
-        sessionID: String, text: String, locale: String, audio: String? = nil,
+        sessionID: String, text: String?, news: String? = nil, locale: String, audio: String? = nil,
         camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil, location: PhoneFix? = nil,
         voice: TurnVoice? = nil
     ) {
         self.sessionID = sessionID
         self.text = text
+        self.news = news
         self.locale = locale
         self.audio = audio
         self.location = location
@@ -49,6 +52,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     private enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case text
+        case news
         case locale
         case audio
         case camera

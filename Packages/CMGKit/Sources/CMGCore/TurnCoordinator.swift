@@ -92,7 +92,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
     @ObservationIgnored private let wantsAnswerAudio: @MainActor () -> Bool
-    @ObservationIgnored private let sessionID: String
+    @ObservationIgnored let sessionID: String
     @ObservationIgnored private let currentLimits: @MainActor () -> ListeningLimits
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     /// The task that reads and speaks the answer. Barge-in cancels it, and the turn goes on.
@@ -117,6 +117,14 @@ public final class TurnCoordinator {
     @ObservationIgnored private var echo = OverheardSpeech.Echo.unknown
     /// The gateway said that the conversation is over.
     @ObservationIgnored private var isConversationOver = false
+    /// The user stopped the answer that is spoken, or the news that is about to be spoken.
+    @ObservationIgnored private var isAnswerStopped = false
+    /// Asks the gateway for news while no turn runs. A question of the user cancels it (ADR 0066).
+    @ObservationIgnored private var newsFetch: Task<NewsFetch, Never>?
+    /// The news that the turn begins with. The turn takes it when it has the audio.
+    @ObservationIgnored private var news: FetchedNews?
+    /// What became of the news that the turn began with.
+    @ObservationIgnored private var newsOutcome = NewsOutcome.waits
     /// Why the audio session stopped the running turn, or nil. The turn's cleanup reads it.
     @ObservationIgnored private var sessionStop: SessionStop?
 
@@ -231,6 +239,7 @@ public final class TurnCoordinator {
             speaker.stopNow()
             // The user wants to say more, also after a goodbye.
             isConversationOver = false
+            isAnswerStopped = true
             // Cancelling the task that reads the stream cancels the request. The turn task then
             // starts the next question. After a failure the answer task has ended already: the press
             // only stops the error sentence, and the turn ends.
@@ -264,6 +273,8 @@ public final class TurnCoordinator {
 
     private func startTurn() {
         failure = nil
+        // The question goes first, and the news waits.
+        newsFetch?.cancel()
         // The state changes at once, so a second press cannot start a second turn.
         beginQuestion()
         // The task body starts only after this method returns, so `turnTask` is set first.
@@ -281,10 +292,15 @@ public final class TurnCoordinator {
         listenOverAnswer(false)
         willStartQuestion?()
         state = .listening
+        forgetLastQuestion()
+    }
+
+    private func forgetLastQuestion() {
         transcript = ""
         answer = ""
         errorSentence = ""
         isSendingRecording = false
+        isAnswerStopped = false
         soundStart = nil
         timings = TurnTimings()
         turnStart = clock.now()
@@ -300,7 +316,10 @@ public final class TurnCoordinator {
 
     /// Runs the turn and releases the session. Returns why the turn failed, or nil.
     private func runTurnSteps() async -> TurnFailure? {
-        let deniedPermission = await missingPermission()
+        // Nobody asked for news, so nothing that goes wrong with it is told. It comes only while the wake phrase listener hears, so
+        // both permissions are there.
+        let isNews = news != nil
+        let deniedPermission = isNews ? nil : await missingPermission()
         guard !Task.isCancelled else {
             voice.cancelTurn()
             return nil
@@ -308,9 +327,11 @@ public final class TurnCoordinator {
         do {
             try await voice.beginTurn()
         } catch {
+            // Its stream closes the request when it is released.
+            news = nil
             // The user or a call stopped the turn while it waited for the session. That is not a failure.
             // A permission that was denied before stays on the screen.
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, !isNews else {
                 return deniedPermission
             }
             // The session is not active, so nothing can be spoken.
@@ -360,12 +381,18 @@ public final class TurnCoordinator {
 
     /// Asks questions and speaks the answers until the turn ends. Returns why the turn failed, or nil.
     private func converse() async -> TurnFailure? {
-        var isFollowUp = false
+        var outcome: QuestionOutcome
+        if let news {
+            self.news = nil
+            outcome = await speak(news)
+        } else {
+            outcome = await askAndAnswer(isFollowUp: false)
+        }
         while true {
-            switch await askAndAnswer(isFollowUp: isFollowUp) {
+            switch outcome {
             case .listenAgain:
-                isFollowUp = true
                 beginQuestion()
+                outcome = await askAndAnswer(isFollowUp: true)
             case let .endTurn(failure):
                 return failure
             }
@@ -416,21 +443,12 @@ public final class TurnCoordinator {
                 return .endTurn(nil)
             }
             state = .thinking
-            let fix = await location?.currentFix()
+            let request = await makeRequest(text: text, locale: locale, voice: sound)
             // A call or folded glasses may have stopped the turn while it waited.
             guard !Task.isCancelled else {
                 return .endTurn(nil)
             }
-            let failure = await receiveAnswer(to: TurnRequest(
-                sessionID: sessionID,
-                text: text,
-                locale: locale,
-                audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil,
-                camera: camera?.isReady == true,
-                cameraProblem: camera?.problem,
-                location: fix,
-                voice: sound
-            ))
+            let failure = await receiveAnswer(to: request)
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
             // stay, because the next question starts new ones. An answer stopped before its first sound
             // was not heard, so the times of the last answer that was heard stay (ADR 0030).
@@ -441,11 +459,7 @@ public final class TurnCoordinator {
                 return .endTurn(nil)
             }
             guard let failure else {
-                guard isConversationOver, overAnswer?.hasWords != true else {
-                    return .listenAgain
-                }
-                try? await cues.play(.end)
-                return .endTurn(nil)
+                return await afterAnswer()
             }
             if state == .speaking {
                 // The rest of the answer is dropped, so the error sentence plays at once.
@@ -461,24 +475,57 @@ public final class TurnCoordinator {
         }
     }
 
-    /// Sends the question and speaks the answer. Returns why the answer failed, or nil when the answer
-    /// was spoken to the end or barge-in stopped it.
+    /// After an answer the turn listens for the next question, unless the gateway said that the conversation is over.
+    private func afterAnswer() async -> QuestionOutcome {
+        guard isConversationOver, overAnswer?.hasWords != true else {
+            return .listenAgain
+        }
+        try? await cues.play(.end)
+        return .endTurn(nil)
+    }
+
+    /// Makes the request, with what every request tells the gateway. It can wait for the position (ADR 0062).
+    private func makeRequest(text: String?, news: String? = nil, locale: String, voice: TurnVoice) async -> TurnRequest {
+        let fix = await location?.currentFix()
+        var request = TurnRequest(
+            sessionID: sessionID,
+            text: text,
+            news: news,
+            locale: locale,
+            audio: wantsAnswerAudio() ? AnswerAudio.requestFormat : nil,
+            camera: camera?.isReady == true,
+            cameraProblem: camera?.problem,
+            location: fix,
+            voice: voice
+        )
+        request.watch = watch?.report()
+        return request
+    }
+
+    /// Sends the question, or takes over the request of `news`, and speaks the answer. Returns why the answer failed, or nil when
+    /// the answer was spoken to the end or barge-in stopped it.
     ///
     /// The answer runs in its own task, `answerTask`, so barge-in can cancel it and the turn goes on.
     /// That task reads the answer stream, so cancelling it cancels the request. Cancelling the turn
     /// task cancels the answer task too.
-    private func receiveAnswer(to request: TurnRequest) async -> TurnFailure? {
+    private func receiveAnswer(to request: TurnRequest, news: FetchedNews? = nil) async -> TurnFailure? {
         // The request starts now, not later when the task runs. Only the task holds the stream,
         // so the stream is released when the task ends.
         isConversationOver = false
-        var request = request
-        request.watch = watch?.report()
-        let task = Task { [request, events = gateway.startTurn(request)] in
+        let task = Task { [request, events = news?.events ?? gateway.startTurn(request)] in
             // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
             await voice.beginAnswer()
-            return await readAnswer(from: events, for: request)
+            if news != nil, !Task.isCancelled {
+                try? await cues.play(.news)
+            }
+            // Also when it is cancelled: reading is what closes the request.
+            return await readAnswer(from: events, startingWith: news?.firstText, for: request)
         }
         answerTask = task
+        if isAnswerStopped {
+            // The user was faster than the news.
+            task.cancel()
+        }
         defer {
             answerTask = nil
         }
@@ -497,6 +544,7 @@ public final class TurnCoordinator {
     /// Returns why the answer failed, or nil when it was spoken to the end or the task was cancelled.
     private func readAnswer(
         from events: AsyncThrowingStream<TurnEvent, any Error>,
+        startingWith firstText: String? = nil,
         for request: TurnRequest
     ) async -> TurnFailure? {
         var look: LookRequest?
@@ -507,6 +555,21 @@ public final class TurnCoordinator {
         /// The sentences that wait for their sound.
         var unspoken: [String] = []
         var hasSound = false
+        func take(_ text: String) {
+            if timings?.firstText == nil {
+                timings?.firstText = clock.now() - turnStart
+            }
+            answer += text
+            let sentences = chunker.append(text)
+            if request.audio != nil {
+                unspoken += sentences
+            } else {
+                speakAnswer(sentences)
+            }
+        }
+        if let firstText, !Task.isCancelled {
+            take(firstText)
+        }
         do {
             for try await event in events {
                 // An event that was already on its way when barge-in came is dropped.
@@ -518,29 +581,20 @@ public final class TurnCoordinator {
                     // The gateway's ID of the turn is for its logs. Nothing changes here.
                     break
                 case let .delta(text):
-                    if timings?.firstText == nil {
-                        timings?.firstText = clock.now() - turnStart
-                    }
-                    answer += text
-                    let sentences = chunker.append(text)
-                    if request.audio != nil {
-                        unspoken += sentences
-                    } else {
-                        speakAnswer(sentences)
-                    }
+                    take(text)
                 case let .audio(audio):
                     hasSound = true
                     state = .speaking
                     speaker.enqueue(audio)
                 case let .look(wanted):
                     // Only the first request can offer the camera. A second look never starts another recording.
-                    guard request.camera == true, look == nil, measurement == nil else {
+                    guard request.camera == true, request.news == nil, look == nil, measurement == nil else {
                         return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected camera request."))
                     }
                     look = wanted
                 case let .measure(wanted):
                     // As for the camera: only the first request offers the watch, so there is no second measurement.
-                    guard let watch, request.watch?.ready == true, look == nil, measurement == nil else {
+                    guard let watch, request.watch?.ready == true, request.news == nil, look == nil, measurement == nil else {
                         return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected watch request."))
                     }
                     measurement = Task { await watch.measure(within: .seconds(wanted.seconds)) }
@@ -692,6 +746,109 @@ public final class TurnCoordinator {
         errorSentence = sentence
         speaker.enqueue(sentence)
         await speaker.waitUntilFinished()
+    }
+
+    // MARK: News
+
+    /// How the request for news ended.
+    private enum NewsFetch {
+        /// The gateway has something to say. The rest of it is still in the stream.
+        case ready(FetchedNews)
+        /// There is nothing to speak.
+        case over(NewsOutcome)
+    }
+
+    /// Asks the gateway for the news `id`, speaks it, and listens for the answer of the user, as after every answer. Returns when that
+    /// turn has ended, or when nothing is spoken (ADR 0066).
+    ///
+    /// The turn begins only with the first words, so until then the wake phrase, the button and the screen know nothing of it.
+    /// Cancelling the calling task stops only the request. A turn that has begun goes on.
+    ///
+    /// - Parameter isGoodMoment: Asked when the first words are there: somebody may have begun to talk.
+    func tell(_ id: String, if isGoodMoment: @MainActor () -> Bool) async -> NewsOutcome {
+        guard newsFetch == nil, state == .idle, voice.armedState == .armed else {
+            return .waits
+        }
+        let fetch = Task { await fetchNews(id) }
+        newsFetch = fetch
+        let result = await withTaskCancellationHandler {
+            await fetch.value
+        } onCancel: {
+            fetch.cancel()
+        }
+        newsFetch = nil
+        switch result {
+        case let .over(outcome):
+            return outcome
+        case let .ready(fetched):
+            // Without a turn the stream is released here, and that closes the request.
+            guard !fetch.isCancelled, state == .idle, voice.armedState == .armed, isGoodMoment(), voice.claimForTurn() else {
+                return .waits
+            }
+            failure = nil
+            forgetLastQuestion()
+            news = fetched
+            newsOutcome = .waits
+            // Not thinking: from now on a press or words must stop it, also before the first sound.
+            state = .speaking
+            let turn = Task { await runTurn() }
+            turnTask = turn
+            await turn.value
+            return newsOutcome
+        }
+    }
+
+    /// Sends the request and reads until the first words.
+    private func fetchNews(_ id: String) async -> NewsFetch {
+        let request = await makeRequest(
+            text: nil, news: id, locale: currentLocale(), voice: TurnVoice(data: Data(), wearing: voice.wearing))
+        guard !Task.isCancelled else {
+            return .over(.waits)
+        }
+        let events = gateway.startTurn(request)
+        var text = ""
+        do {
+            for try await event in events {
+                switch event {
+                case .turnStarted, .audio:
+                    continue
+                case let .delta(more):
+                    text += more
+                    if text.contains(where: { !$0.isWhitespace }) {
+                        return .ready(FetchedNews(request: request, events: events, firstText: text))
+                    }
+                case .done:
+                    return .over(.nothingToSay)
+                case .look, .measure, .failed:
+                    return .over(.failed)
+                }
+            }
+        } catch {
+            return .over(Task.isCancelled ? .waits : .failed)
+        }
+        return .over(Task.isCancelled ? .waits : .failed)
+    }
+
+    /// Speaks the news after a soft cue. A failure is never spoken, because nobody asked. What was queued before it is spoken to its end.
+    private func speak(_ news: FetchedNews) async -> QuestionOutcome {
+        let failure = await receiveAnswer(to: news.request, news: news)
+        if soundStart != nil {
+            newsOutcome = .told
+        } else if isAnswerStopped || Task.isCancelled {
+            newsOutcome = .waits
+        } else {
+            newsOutcome = failure == nil ? .told : .failed
+        }
+        if failure != nil {
+            await speaker.waitUntilFinished()
+        }
+        guard !Task.isCancelled else {
+            return .endTurn(nil)
+        }
+        if failure != nil, !isAnswerStopped, overAnswer?.hasWords != true {
+            return .endTurn(nil)
+        }
+        return await afterAnswer()
     }
 
     // MARK: Listening over the answer
@@ -1013,6 +1170,25 @@ public final class TurnCoordinator {
         let wearing = hearing.wearing ?? voice.wearing
         return .question(question, TurnVoice(data: sound, wearing: wearing, isOverAnswer: isOverAnswer))
     }
+}
+
+/// What became of a piece of news (ADR 0066).
+enum NewsOutcome {
+    /// The user has heard it, or at least its beginning.
+    case told
+    /// The gateway has nothing to say about it any more.
+    case nothingToSay
+    /// Nothing was heard: the moment was bad, or something else went first.
+    case waits
+    /// Nothing was heard, because the gateway or the connection failed.
+    case failed
+}
+
+/// News whose first words are there. The rest is still in the stream.
+private struct FetchedNews {
+    let request: TurnRequest
+    let events: AsyncThrowingStream<TurnEvent, any Error>
+    let firstText: String
 }
 
 /// What the user said over an answer, or just before its end (ADR 0052).

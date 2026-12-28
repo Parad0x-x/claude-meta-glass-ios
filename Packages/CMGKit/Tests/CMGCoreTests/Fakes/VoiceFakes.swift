@@ -201,7 +201,7 @@ final class FakeGateway: GatewayClient {
             }
         }
         MainActor.assumeIsolated {
-            log.append("startTurn(\(request.text))")
+            log.append("startTurn(\(request.text ?? "news \(request.news ?? "")"))")
             requests.append(request)
             self.continuation = continuation
             lastCancelFlag = cancelFlag

@@ -7,6 +7,7 @@ import CMGCore
 /// - start: a rising pair of notes.
 /// - confirm: one short high note.
 /// - end: a falling pair of notes.
+/// - news: the same low note twice. It is softer than the others and has no hard start, because nobody waits for it.
 struct CueTone: Equatable, Sendable {
     struct Segment: Equatable, Sendable {
         /// Pitch in hertz.
@@ -21,7 +22,7 @@ struct CueTone: Equatable, Sendable {
 
     /// The volume rises and falls over this time at both ends of each segment.
     /// Without the fade, every start and stop makes a click.
-    static let fadeDuration = 0.005
+    var fadeDuration = 0.005
 
     static func tone(for cue: Cue) -> CueTone {
         switch cue {
@@ -31,12 +32,20 @@ struct CueTone: Equatable, Sendable {
             CueTone(segments: [Segment(frequency: 1_175, duration: 0.06)], amplitude: 0.3)
         case .end:
             CueTone(segments: [Segment(frequency: 880, duration: 0.07), Segment(frequency: 587, duration: 0.11)], amplitude: 0.3)
+        case .news:
+            // The one with no frequency is a pause.
+            CueTone(
+                segments: [
+                    Segment(frequency: 523, duration: 0.09), Segment(frequency: 0, duration: 0.05), Segment(frequency: 523, duration: 0.1),
+                ],
+                amplitude: 0.15, fadeDuration: 0.03
+            )
         }
     }
 
     /// The samples, mono, from -amplitude to +amplitude.
     func samples(sampleRate: Double) -> [Float] {
-        let fadeCount = max(1, Int((Self.fadeDuration * sampleRate).rounded()))
+        let fadeCount = max(1, Int((fadeDuration * sampleRate).rounded()))
         var result: [Float] = []
         for segment in segments {
             let count = Int((segment.duration * sampleRate).rounded())

@@ -110,6 +110,14 @@ struct GatewayModelsTests {
         #expect(try keys(TurnRequest(sessionID: "a", text: "Hi", locale: "en"))["voice"] == nil)
     }
 
+    @Test func newsHasItsIDAndNoText() throws {
+        let request = TurnRequest(sessionID: "a", text: nil, news: "n12", locale: "en", voice: TurnVoice(data: Data(), wearing: "w-1"))
+        let sent = try keys(request)
+        #expect(Set(sent.keys) == ["session_id", "locale", "news", "voice"])
+        #expect(sent["news"] as? String == "n12")
+        #expect(try keys(TurnRequest(sessionID: "a", text: "Hi", locale: "en"))["news"] == nil)
+    }
+
     @Test func aRecordingIsSentWithoutTheVoice() throws {
         let request = TurnRequest(
             sessionID: "a", text: "Look", locale: "en", media: TurnMedia(kind: .photo, result: .failure(.timeout)),
