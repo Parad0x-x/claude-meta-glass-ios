@@ -72,8 +72,11 @@ public final class VoiceSession {
     @ObservationIgnored public var onArmedState: (@MainActor (ArmedState) -> Void)?
     /// Called when the user turns armed mode on or off. It follows the switch, not the state: a call does not call it.
     @ObservationIgnored public var onArmedSwitch: (@MainActor (Bool) -> Void)?
-    /// Names one wearing of the glasses for the gateway: a new random value each time they come or go (ADR 0063).
+    /// Names one wearing of the glasses for the gateway: a new random value each time they come or go (ADR 0063), and each time
+    /// they are taken off (ADR 0065).
     @ObservationIgnored private(set) var wearing = UUID().uuidString
+    /// If somebody wears the glasses, as far as they have told. Nil until they do.
+    @ObservationIgnored private var areGlassesWorn: Bool?
 
     @ObservationIgnored private let session: any AudioSessionManaging
     @ObservationIgnored private let engine: any EngineKeeping
@@ -303,6 +306,18 @@ public final class VoiceSession {
                 setState(.starting)
             }
             requestArming()
+        }
+    }
+
+    /// Takes what the glasses say about being worn, or nil when they do not know. It can come late or never, so it changes nothing
+    /// but `wearing`: the turn and armed mode go on (ADR 0065).
+    func glassesReported(isWorn: Bool?) {
+        guard let isWorn, isWorn != areGlassesWorn else {
+            return
+        }
+        areGlassesWorn = isWorn
+        if !isWorn {
+            wearing = UUID().uuidString
         }
     }
 

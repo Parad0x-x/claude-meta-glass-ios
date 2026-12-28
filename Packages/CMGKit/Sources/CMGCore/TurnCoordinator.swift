@@ -163,6 +163,9 @@ public final class TurnCoordinator {
         speaker.onSentenceStarted = { [weak self] in
             self?.sentenceStarted()
         }
+        camera?.onWorn = { [voice] in
+            voice.glassesReported(isWorn: $0)
+        }
     }
 
     /// The talk button, and every other trigger.
@@ -740,6 +743,7 @@ public final class TurnCoordinator {
                 let new = OverheardSpeech.find(in: text, answer: spoken, echo: echo)
                 overAnswer?.hasWords = new != nil
                 transcriber.isWaitingForTheUser = new == nil
+                hearing.wearing = new == nil ? nil : hearing.wearing ?? voice.wearing
                 if let new {
                     // The words must stay, not be the same: more of them come all the time.
                     since = finding == nil ? clock.now() : since
@@ -883,6 +887,7 @@ public final class TurnCoordinator {
             }
             if !heardWords {
                 heardWords = true
+                hearing.wearing = hearing.wearing ?? voice.wearing
                 hearing.timers.stop(.noSpeech)
                 hearing.timers.start(.longestSentence, after: limits.longestSentence)
             }
@@ -901,6 +906,7 @@ public final class TurnCoordinator {
             if !isOverAnswer, !interruption.hearing.text.isEmpty {
                 // The question is still to come, and "stop" is not part of it.
                 _ = transcriber.takeVoice()
+                hearing.wearing = nil
             }
         }
         // The stream ends only when the task is cancelled, because `hearing.stop()` runs in `defer`.
@@ -914,13 +920,13 @@ public final class TurnCoordinator {
                 hear(text)
             case let .transcript(.final(text)):
                 hear(text)
-                return endOfSpeech(isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
+                return endOfSpeech(of: hearing, isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
             case .transcriberFinished where interruption != nil && !heardWords,
                  .transcriberFailed where interruption != nil && !heardWords:
                 return .recogniserEnded
             case .transcriberFinished:
                 // The recogniser stopped without a final text. The text so far is the question.
-                return endOfSpeech(isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
+                return endOfSpeech(of: hearing, isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
             case .released:
                 continue
             case let .transcriberFailed(description):
@@ -928,7 +934,7 @@ public final class TurnCoordinator {
                 // After an answer the user often says nothing, and the recogniser may then fail instead of
                 // reporting no speech. That is the end of the conversation, not an error to speak.
                 if isFollowUp {
-                    return endOfSpeech(isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
+                    return endOfSpeech(of: hearing, isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
                 }
                 return .failed(.transcriber(description))
             case let .timerFired(timer, id):
@@ -943,7 +949,7 @@ public final class TurnCoordinator {
                     continue
                 }
                 // Silence and the longest sentence make the text final. With no speech, it is empty.
-                return endOfSpeech(isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
+                return endOfSpeech(of: hearing, isInterruption: interruption != nil, isOverAnswer: isOverAnswer)
             }
         }
         return nil
@@ -951,7 +957,7 @@ public final class TurnCoordinator {
 
     /// Makes the transcript the question, and records the end of speech. After silence, this runs when the
     /// silence wait has ended, so the stamp comes that long after the last words (ADR 0030, ADR 0051).
-    private func endOfSpeech(isInterruption: Bool, isOverAnswer: Bool) -> ListeningOutcome {
+    private func endOfSpeech(of hearing: Hearing, isInterruption: Bool, isOverAnswer: Bool) -> ListeningOutcome {
         var question = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         // "Stop" over an answer has done its work, and "Hey Aternis" before a question is not part of it.
         if isInterruption {
@@ -963,7 +969,8 @@ public final class TurnCoordinator {
         }
         timings?.endOfSpeech = clock.now() - turnStart
         let sound = transcriber.takeVoice().pcm()
-        return .question(question, TurnVoice(data: sound, wearing: voice.wearing, isOverAnswer: isOverAnswer))
+        let wearing = hearing.wearing ?? voice.wearing
+        return .question(question, TurnVoice(data: sound, wearing: wearing, isOverAnswer: isOverAnswer))
     }
 }
 
@@ -985,6 +992,8 @@ private final class Hearing {
     var timers: ListeningTimers
     /// What was heard over an answer, also from the app. Empty when nobody spoke.
     var text = ""
+    /// `VoiceSession.wearing` at the first words of the user. The glasses can come off before the last ones (ADR 0065).
+    var wearing: String?
     private let continuation: AsyncStream<ListeningInput>.Continuation
     private let transcriber: any Transcriber
     private let forwarder: Task<Void, Never>

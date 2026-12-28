@@ -313,6 +313,25 @@ struct TalkOverAnswerTests {
         #expect(gateway.requests.last?.voice?.data == (0 ..< 5).map { _ in pcm(0.5) }.reduce(Data(), +))
     }
 
+    /// The words over the answer are the beginning of the question. "Stop" is not, and neither is the voice of the app (ADR 0065).
+    @Test(arguments: [("what about", true), ("stop", false), ("The capital of France", false)])
+    func glassesThatComeOffAfterTheWordsOverTheAnswer(words: String, isBeginning: Bool) async {
+        let end = await askUntilTheAnswerPlays(isStart: !isBeginning)
+        let first = voice.wearing
+        await hear(words)
+        voice.glassesReported(isWorn: false)
+        await wait(700)
+        end.open()
+        await waitUntil { coordinator.state == .listening }
+        await settle()
+        await hear("\(words) what about Spain")
+        await wait(2_200)
+
+        #expect(gateway.requests.count == 2)
+        #expect(voice.wearing != first)
+        #expect(gateway.requests.last?.voice?.wearing == (isBeginning ? first : voice.wearing))
+    }
+
     /// Nothing was heard, so the same recognition goes on through the start cue, and no first word is lost.
     /// The user goes on a moment after the end. The words must not be sent before that.
     @Test(arguments: [false, true])

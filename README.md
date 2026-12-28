@@ -2,7 +2,7 @@
 
 A personal iPhone app that lets you talk through Ray-Ban Meta glasses. Fix11 adds an optional glasses camera for a compatible gateway.
 
-The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)), and speaks the answer in the glasses speakers. The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
+The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)), and speaks the answer in the glasses speakers. When the glasses were folded or taken off, the next question says so, and the gateway can check again who wears them. Without folding, the app notices it only while **Use the glasses camera** is on in Settings and Meta AI knows the app ([ADR 0065](docs/adr/0065-notice-glasses-that-are-taken-off.md)). The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
 
 This is a personal build, installed from Xcode. It is not for the App Store.
 
@@ -502,3 +502,4 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Is small text readable in a photo from the stream? | 5 | Not tested yet |
 | Does photo capture work while the glasses microphone is active? | 5 | Not tested yet |
 | Does a second photo work after the camera was stopped? | 5 | Not tested yet |
+| Does the gateway get a new `wearing` after the glasses were taken off and not folded, also with the phone locked? (steps in ADR 0065) | 5 | Not tested yet |

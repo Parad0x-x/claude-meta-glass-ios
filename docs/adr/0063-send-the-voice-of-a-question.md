@@ -35,7 +35,7 @@ We will send up to 4 seconds of the voice with each spoken question, as `voice` 
 - Words that begin in the last half second of an answer, before the recogniser has written any, lose their beginning in `data`. The text keeps them.
 - Without armed mode iOS can suspend the app between two questions. Glasses that were folded and unfolded in that time keep their value. The same can happen during a phone call.
 - When the connection to the glasses breaks for a moment, the value is new too. The gateway then only has to listen again.
-- Glasses that are taken off and not folded keep their value for as long as they stay connected.
+- Glasses that are taken off and not folded keep their value for as long as they stay connected. [ADR 0065](0065-notice-glasses-that-are-taken-off.md) changes this.
 - **VERIFY** on the glasses:
   - that `data` has the voice of the user and little else, also after a short "yes",
   - that `data` over an answer has the user and not only the app,

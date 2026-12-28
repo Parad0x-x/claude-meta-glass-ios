@@ -6,6 +6,11 @@ import Testing
 
 private final class Fixture {}
 
+@MainActor
+private final class Reports {
+    var all: [Bool?] = []
+}
+
 /// The mock kit changes process-wide state. The app host supplies DAT's Info.plist.
 @Suite(.serialized)
 @MainActor
@@ -89,6 +94,19 @@ struct CameraTests {
         try await withGlasses(allowed: false) { camera, _ in
             #expect(camera.problem?.step == .permission)
             await #expect(throws: CameraFailure.permissionDenied) { try await record(camera) }
+        }
+    }
+
+    /// With no permission for the camera, so also with no session (ADR 0065).
+    @Test func glassesTellThatTheyAreTakenOffAndPutOnAgain() async throws {
+        try await withGlasses(allowed: false) { camera, glasses in
+            let reports = Reports()
+            camera.onWorn = { reports.all.append($0) }
+            glasses.doff()
+            try await wait { reports.all.last == .some(false) }
+            glasses.don()
+            try await wait { reports.all.last == .some(true) }
+            #expect(!camera.isRecording)
         }
     }
 

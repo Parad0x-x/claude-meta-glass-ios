@@ -32,6 +32,9 @@ public final class MetaGlassesCamera: GlassesCamera {
     public var detail: String? { problem?.detail ?? lastError }
     public private(set) var firstPictureTime: Duration?
     public var isRecording: Bool { capture != nil }
+    @ObservationIgnored public var onWorn: (@MainActor (Bool?) -> Void)?
+    /// The toolkit ends a listener when nobody holds its token.
+    private var worn: (device: Device, listener: any AnyListenerToken)?
 
     public var enabled: Bool {
         get { setup.isOn }
@@ -64,6 +67,7 @@ public final class MetaGlassesCamera: GlassesCamera {
             observers.removeAll()
             capture?.interrupt(.permissionDenied)
             selector = nil
+            worn = nil
             hasDevice = false
             return
         }
@@ -78,6 +82,8 @@ public final class MetaGlassesCamera: GlassesCamera {
         let selector = AutoDeviceSelector(wearables: kit)
         self.selector = selector
         hasDevice = selector.activeDevice != nil
+        // One queue for all reports, so they keep their order.
+        let reports = AsyncStream<Bool?>.makeStream()
         observers = [
             Task { [weak self] in
                 guard !Task.isCancelled else { return }
@@ -98,7 +104,17 @@ public final class MetaGlassesCamera: GlassesCamera {
                     guard !Task.isCancelled else { return }
                     // It can be gone for a moment. Only the session tells when a recording has ended.
                     self?.hasDevice = device != nil
+                    // The last glasses can still say that they were taken off, so only other ones end their listener.
+                    if let device = device.flatMap({ kit.deviceForIdentifier($0) }) {
+                        self?.worn = (device, device.addDeviceStateListener { reports.continuation.yield($0.donState.isWorn) })
+                    }
                     await self?.refresh()
+                }
+            },
+            Task { [weak self] in
+                for await isWorn in reports.stream {
+                    guard !Task.isCancelled else { return }
+                    self?.onWorn?(isWorn)
                 }
             }
         ]
@@ -299,6 +315,17 @@ public final class MetaGlassesCamera: GlassesCamera {
             return Picture(image: image, bytes: recording.hevc.count, first: firstPictureTime, total: start.duration(to: .now))
         } catch is CancellationError {
             throw CameraFailure.timeout
+        }
+    }
+}
+
+private extension DonState {
+    /// Nil when the glasses do not know, or do not tell it.
+    var isWorn: Bool? {
+        switch self {
+        case .donned: true
+        case .doffed: false
+        case .unknown: nil
         }
     }
 }

@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 @MainActor
-private final class FakeCamera: GlassesCamera {
+final class FakeCamera: GlassesCamera {
     var problem: CameraProblem?
+    var onWorn: (@MainActor (Bool?) -> Void)?
     var failure: (any Error)?
     var waits = false
     var stopGate: Gate?
