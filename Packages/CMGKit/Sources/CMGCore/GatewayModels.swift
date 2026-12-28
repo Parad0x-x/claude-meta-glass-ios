@@ -26,11 +26,13 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let cameraDetail: String?
     /// If the watch can measure, or what it measured (ADR 0064). Nil leaves the field out: there is no watch.
     public var watch: TurnWatch?
+    /// If the app can ask the owner on the watch or the phone, or what came of it (ADR 0068). Nil leaves the field out.
+    public var confirm: TurnConfirm?
     public let media: TurnMedia?
     /// Where the phone is, when the owner allowed it. Nil leaves the field out, and the gateway then uses no position.
     public let location: PhoneFix?
     /// How the question sounded. Only a question without media has it: the gateway knows the voice by then (ADR 0063).
-    public let voice: TurnVoice?
+    public internal(set) var voice: TurnVoice?
 
     public init(
         sessionID: String, text: String?, news: String? = nil, locale: String, audio: String? = nil,
@@ -63,6 +65,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case cameraProblem = "camera_problem"
         case cameraDetail = "camera_detail"
         case watch
+        case confirm
         case media
         case location
         case voice
@@ -181,6 +184,8 @@ public enum TurnEvent: Sendable, Equatable {
     case look(LookRequest)
     /// The gateway needs a new reading of the watch before it can answer (ADR 0064).
     case measure(MeasureRequest)
+    /// The gateway wants to know if it is the owner before it answers (ADR 0068).
+    case confirm(ConfirmRequest)
     /// The answer is complete.
     case done(TurnSummary)
     /// The gateway or Claude failed during the turn.

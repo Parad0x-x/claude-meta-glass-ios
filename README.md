@@ -470,6 +470,17 @@ Milestone 4 is done when:
 5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
 6. Look at the rings and at the list of workouts in Fitness before and after ten measurements. Expect no new workout. Write down what the rings did.
 
+## Check the question "Was that you?"
+
+This needs a gateway that knows `confirm` ([ADR 0068](docs/adr/0068-ask-on-the-watch-if-it-is-the-owner.md)). Stop at the first step that fails and write down what you saw.
+
+1. Open Settings in the app, "Is that you?", and tap **Try it**. Allow notifications. Expect a banner on the phone with "Was that you?". Hold it, tap **Yes, that's me** and expect "You said yes after ... seconds".
+2. Turn on armed mode, wear and unlock the watch, tap **Try it** and lock the phone at once. Expect a tap on the wrist. Tap Yes on the watch, unlock the phone and read the seconds. Do the same with No.
+3. Tap **Try it** and do nothing. Expect "No answer in 20 seconds", and expect the notification to be gone on both.
+4. With the gateway, phone locked: put the glasses on and ask very shortly and softly for something personal, for example "any new texts?". When Aternis is not sure, expect "Is that you, sir?" and the tap on the wrist. Tap Yes and expect the answer. Ask again and expect no question.
+5. Fold the glasses, unfold them and do the same with No. Expect to be greeted as a guest. Say the code word and expect to be the owner again.
+6. Turn on a Focus and repeat step 2. Write down if the notification still comes.
+
 ## Check that Aternis speaks first
 
 This needs a gateway with `GET /v1/events` ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)) and a way to give it news at any time. Turn on armed mode and check that "Let Aternis speak first" is on in Settings. Stop at the first step that fails and write down what you heard and what the Home screen shows.
@@ -571,3 +582,5 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | News: how many of 5 "Hey Aternis" in the moment of the tone start a question? | 5 | Not tested yet |
 | News: does it come after a change from Wi-Fi to mobile data, and after a restart of the gateway? | 5 | Not tested yet |
 | Battery of the phone after one hour of armed mode, with "Let Aternis speak first" on and off | 5 | Not tested yet |
+| "Was that you?": seconds to the tap on the wrist, phone locked, and does the Yes reach the app? | 5 | Not tested yet |
+| "Was that you?": does its sound disturb the voice in the glasses, and does it come in a Focus? | 5 | Not tested yet |

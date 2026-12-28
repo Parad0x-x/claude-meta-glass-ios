@@ -65,7 +65,7 @@ struct HomeView: View {
             composition.camera.cancelTest()
         }) {
             SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice, watch: composition.watch,
-                         news: composition.news)
+                         owner: composition.owner, news: composition.news)
                 .environment(composition.camera)
                 .environment(composition.ownership)
         }

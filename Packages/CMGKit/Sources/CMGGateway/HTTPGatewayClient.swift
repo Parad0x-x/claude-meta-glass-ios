@@ -286,6 +286,8 @@ public final class HTTPGatewayClient: GatewayClient {
                 return .look(LookRequest(kind: look.kind, duration: .milliseconds(look.milliseconds)))
             case "measure":
                 return .measure(try decoder.decode(MeasureRequest.self, from: data))
+            case "confirm":
+                return .confirm(try decoder.decode(ConfirmRequest.self, from: data))
             case "done":
                 let done = try decoder.decode(DoneEventData.self, from: data)
                 return .done(TurnSummary(
@@ -435,7 +437,7 @@ private extension TurnEvent {
         switch self {
         case .done, .failed:
             true
-        case .turnStarted, .delta, .audio, .look, .measure:
+        case .turnStarted, .delta, .audio, .look, .measure, .confirm:
             false
         }
     }
