@@ -2,7 +2,7 @@
 
 A personal iPhone app that lets you talk through Ray-Ban Meta glasses. Fix11 adds an optional glasses camera for a compatible gateway.
 
-The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)), and speaks the answer in the glasses speakers. When the glasses were folded or taken off, the next question says so, and the gateway can check again who wears them. Without folding, the app notices it only while **Use the glasses camera** is on in Settings and Meta AI knows the app ([ADR 0065](docs/adr/0065-notice-glasses-that-are-taken-off.md)). The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
+The app listens through the glasses microphone and turns your speech into text on the phone. It sends the text to the gateway, with up to 4 seconds of your voice so that the gateway can tell who speaks ([ADR 0063](docs/adr/0063-send-the-voice-of-a-question.md)), and speaks the answer in the glasses speakers. When the glasses were folded or taken off, the next question says so, and the gateway can check again who wears them. Without folding, the app notices it only while **Use the glasses camera** is on in Settings and Meta AI knows the app ([ADR 0065](docs/adr/0065-notice-glasses-that-are-taken-off.md)). With a gateway that supports it, the app also speaks first: in armed mode it hears that there is news, waits until nobody talks, plays a soft tone and tells it ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)). The gateway is a small Go server that holds the Claude API key and the conversation history. It lives in a second repository: [claude-meta-glass-gateway](https://github.com/EmadMokhtar/claude-meta-glass-gateway).
 
 This is a personal build, installed from Xcode. It is not for the App Store.
 
@@ -81,7 +81,7 @@ make test DESTINATION='platform=iOS Simulator,name=iPhone 17'
 
 `make test-kit` runs the `CMGKit` tests from the package alone. `make help` lists all targets.
 
-Without a Mac, `scripts/test-on-linux.sh` runs 493 of the 661 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
+Without a Mac, `scripts/test-on-linux.sh` runs 618 of the 795 tests on Linux. These cover `CMGCore` and the SSE parser and need no Apple framework. It needs Swift 6.3 and `rsync`.
 
 ## Set up Claude Code for Meta's toolkit
 
@@ -115,7 +115,8 @@ This works from Milestone 3. Start the gateway first: in the gateway repository,
 6. Under "Language", check the language that you speak. It starts as the language of the phone with its region, for example `en-US` ([ADR 0029](docs/adr/0029-default-speech-language.md)).
 7. "PC voice" plays the answer with the voice that the gateway sends. The iPhone voice speaks when the gateway sends no sound. With a gateway that never sends sound, turn it off: the answer then starts sooner ([ADR 0046](docs/adr/0046-play-the-voice-of-the-gateway.md)).
 8. "Wait after you stop talking" is how long the app waits after your last word before it answers: 2.2 seconds, or a value from 1.0 to 4.0. When your words sound unfinished, it waits 1.8 seconds longer ([ADR 0051](docs/adr/0051-wait-for-the-rest-of-the-question.md)).
-9. Tap "Done". The Home screen checks the gateway and shows one of these lines:
+9. "Let Aternis speak first" is on from the start and works only in armed mode. With it, the app tells you news of the gateway by itself, when nobody has talked for 4 seconds. A gateway without news changes nothing ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)).
+10. Tap "Done". The Home screen checks the gateway and shows one of these lines:
 
 | Line on the Home screen | What it means | What to do |
 | --- | --- | --- |
@@ -142,13 +143,13 @@ claude-meta-glass-ios/
 │   ├── Assets.xcassets
 │   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
-│                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode), AudioCheckSection; later DebugView
+│                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode, news), AudioCheckSection; later DebugView
 ├── ClaudeMetaGlassWatch/    the watch app: measures the heart rate when the phone asks
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
 │   │   ├── CMGCore/         turn coordinator (state machine), voice session (on demand or armed), sentence chunker,
-│   │   │                    settings, protocols, models
+│   │   │                    news without a question, settings, protocols, models
 │   │   ├── CMGAudio/        audio session, audio engine, route monitor, cue sounds
 │   │   ├── CMGSpeech/       transcriber, speakers (the sound of the gateway, and the system voice), languages
 │   │   ├── CMGGateway/      gateway client, SSE parser, Keychain token store
@@ -469,6 +470,32 @@ Milestone 4 is done when:
 5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
 6. Look at the rings and at the list of workouts in Fitness before and after ten measurements. Expect no new workout. Write down what the rings did.
 
+## Check that Aternis speaks first
+
+This needs a gateway with `GET /v1/events` ([ADR 0066](docs/adr/0066-let-aternis-speak-first.md)) and a way to give it news at any time. Turn on armed mode and check that "Let Aternis speak first" is on in Settings. Stop at the first step that fails and write down what you heard and what the Home screen shows.
+
+1. Leave the app on the screen, with the glasses on. Do not talk. Give the gateway a piece of news.
+   - Expected: after about 4 seconds without a voice you hear the same low note twice, softly, and then the news. After it you hear the start sound and can answer without "Hey Aternis".
+2. Say nothing until the end sound. Then keep talking to somebody, or read aloud, and give it a second piece of news.
+   - Expected: nothing while you talk. The news comes about 4 seconds after your last word.
+3. Lock the phone and wait 10 minutes. Give it another piece of news.
+   - Expected: the same as in step 1. This is the real question of this check.
+4. Give it news and say "Hey Aternis" just when the low notes start. Do it three times.
+   - Expected: you hear the start sound and your question is answered. The news comes later. Write down if the voice of the news went on.
+5. While the news is spoken, say "stop", and another time tap the glasses or press **Stop** on the phone.
+   - Expected: the voice stops at once.
+6. Fold the glasses and give the gateway news. Wait one minute, unfold them and put them on.
+   - Expected: nothing while they are folded. The news comes after armed mode is back and nobody has talked for 4 seconds.
+7. Play music and give it news.
+   - Expected: the music pauses before the low notes and plays on after the turn. If nothing comes, the glasses microphone takes the music for a voice: write that down.
+8. Leave the house, so that the phone changes from Wi-Fi to mobile data. Give it news.
+   - Expected: the news comes within about two minutes.
+9. Stop the gateway for two minutes and start it again.
+   - Expected: no sound and no error on the Home screen. News comes again at most a minute after the start.
+10. Turn off "Let Aternis speak first" and give it news.
+    - Expected: nothing. Turn it on again: the news comes, when it is not too old.
+11. Write down the battery level of the phone, wait one hour in armed mode with the phone locked, and write it down again. Do the same with the switch off.
+
 ## Hardware results
 
 The plan marks some behaviour as **VERIFY**: it could not be confirmed from documentation. Each item is tested on the real iPhone and glasses. The result goes into this table.
@@ -538,3 +565,9 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Apple Watch: does a measurement start with the phone app in the background, and with the phone locked? | 5 | Not tested yet |
 | Apple Watch: does a walk in the Workout app go on after a question? | 5 | Not tested yet |
 | Apple Watch: what do the rings and Fitness show after ten measurements? | 5 | Not tested yet |
+| News: does it come with the phone locked, after 10 minutes and after an hour? | 5 | Not tested yet |
+| News: is the soft tone audible in the glasses, and does it startle? | 5 | Not tested yet |
+| News: are 4 seconds without a voice right at home, in the street and with music? | 5 | Not tested yet |
+| News: how many of 5 "Hey Aternis" in the moment of the tone start a question? | 5 | Not tested yet |
+| News: does it come after a change from Wi-Fi to mobile data, and after a restart of the gateway? | 5 | Not tested yet |
+| Battery of the phone after one hour of armed mode, with "Let Aternis speak first" on and off | 5 | Not tested yet |

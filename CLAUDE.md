@@ -1,6 +1,6 @@
 # CLAUDE.md: claude-meta-glass-ios
 
-This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI. You talk to Claude through Ray-Ban Meta glasses. The app listens through the glasses microphone and turns speech into text on the phone. It sends the text, up to 4 seconds of the voice (ADR 0063), and later photos, to the gateway. It speaks the answer in the glasses speakers.
+This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI. You talk to Claude through Ray-Ban Meta glasses. The app listens through the glasses microphone and turns speech into text on the phone. It sends the text, up to 4 seconds of the voice (ADR 0063), and later photos, to the gateway. It speaks the answer in the glasses speakers. In armed mode it also tells news of the gateway without a question (ADR 0066).
 
 ## Read first
 
@@ -24,7 +24,7 @@ Milestone 4 (hands-free trigger and background): the code is done. It added arme
 - `ClaudeMetaGlassWidget/`: draws the Live Activity "Listening" (ADR 0061).
 - `ClaudeMetaGlassWatch/`: the watch app. It measures the heart rate when the phone asks (ADR 0064). `ClaudeMetaGlass/PhoneWatchLink.swift` is the other end, on the phone.
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session, on demand or armed, and `wearing`, the name of one wearing of the glasses, ADRs 0063 and 0065), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the parts that decide when a question is complete (`SpokenText`, `VoiceActivity`, `TranscriptJoiner`, ADR 0051), `OverheardSpeech` (tells the words of the user from the voice of the app, ADR 0052), `VoiceRecording` (the voice of a question for the gateway, ADR 0063), `CameraSetup` (the step that keeps the glasses camera from being ready, ADR 0059), `WatchHeart` and `HeartMeter` (a heart rate for a question, on the phone and on the watch, ADR 0064), the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session, on demand or armed, and `wearing`, the name of one wearing of the glasses, ADRs 0063 and 0065), `AudioOwnership`, `GlassesRule` (tells the glasses from another headset), `SentenceChunker`, the parts that decide when a question is complete (`SpokenText`, `VoiceActivity`, `TranscriptJoiner`, ADR 0051), `OverheardSpeech` (tells the words of the user from the voice of the app, ADR 0052), `VoiceRecording` (the voice of a question for the gateway, ADR 0063), `CameraSetup` (the step that keeps the glasses camera from being ready, ADR 0059), `WatchHeart` and `HeartMeter` (a heart rate for a question, on the phone and on the watch, ADR 0064), `NewsListener` with `News` and `QuietTime` (Aternis speaks first: the connection for news and the good moment to tell it, ADR 0066), the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
   - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
   - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
@@ -43,7 +43,7 @@ These need macOS, Xcode 26.4 or later, and XcodeGen.
 - `make test-kit`: run the `CMGKit` tests from the package alone.
 - `make open`: generate the project and open it in Xcode.
 
-On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 535 of 707, in seconds. Run it after every change (ADR 0048):
+On the PC (Linux under WSL), `scripts/test-on-linux.sh` runs the tests of `CMGCore` and the SSE parser, 618 of 795, in seconds. Run it after every change (ADR 0048):
 
 ```
 wsl -d Ubuntu-24.04 -- bash scripts/test-on-linux.sh
@@ -70,7 +70,7 @@ Work on the PC. Use the Mac only when a version is ready for the iPhone: run `ma
 - Swift 6 language mode, with strict concurrency checks.
 - Use `async`/`await` and `AsyncStream`. User interface code runs on `@MainActor`.
 - No force unwrap (`!`) outside tests.
-- Only `CMGGlasses` imports Meta's toolkit. Only `CMGAudio` and `CMGSpeech` import `AVFoundation`, `AVFAudio` or `Speech`. Only `CMGTriggers` imports `MediaPlayer`. Only the app target imports `AppIntents`, and only it and the widget import `ActivityKit`. Only the app target and the watch app import `HealthKit` and `WatchConnectivity`.
+- Only `CMGGlasses` imports Meta's toolkit. Only `CMGAudio` and `CMGSpeech` import `AVFoundation`, `AVFAudio` or `Speech`. Only `CMGTriggers` imports `MediaPlayer`. Only the app target imports `AppIntents`, only it imports `Network`, and only it and the widget import `ActivityKit`. Only the app target and the watch app import `HealthKit` and `WatchConnectivity`.
 - Every external part sits behind a protocol in `CMGCore`, so tests can replace it with a fake.
 - The app keeps no conversation history. It keeps only a session ID.
 - The Claude API key never goes into this app. The app stores only the gateway token, in the Keychain.
