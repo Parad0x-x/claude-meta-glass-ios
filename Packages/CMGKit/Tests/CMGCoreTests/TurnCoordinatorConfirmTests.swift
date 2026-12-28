@@ -1,4 +1,4 @@
-import CMGCore
+@testable import CMGCore
 import Foundation
 import Testing
 
@@ -14,6 +14,7 @@ struct TurnCoordinatorConfirmTests {
     private let transcriber: FakeTranscriber
     private let speaker: FakeSpeaker
     private let gateway: FakeGateway
+    private let voice: VoiceSession
     private let coordinator: TurnCoordinator
 
     init() {
@@ -22,8 +23,9 @@ struct TurnCoordinatorConfirmTests {
         transcriber = FakeTranscriber(log: log)
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
+        voice = makeVoiceSession(log: log, session: session, clock: clock)
         coordinator = TurnCoordinator(
-            voice: makeVoiceSession(log: log, session: session, clock: clock), cues: FakeCues(log: log),
+            voice: voice, cues: FakeCues(log: log),
             microphone: FakeMicrophonePermission(log: log), speech: FakeSpeechPermission(log: log), transcriber: transcriber,
             speaker: speaker, gateway: gateway, watch: WatchHeart(link: link, clock: clock, now: { [date] in date.now }),
             owner: prompt, clock: clock, locale: { "en-US" }, sessionID: "session-1"
@@ -166,6 +168,46 @@ struct TurnCoordinatorConfirmTests {
         await waitForTheTap()
         session.send(event)
         await waitUntil { coordinator.state == .idle && clock.sleeperCount == 0 && !prompt.isShown }
+        #expect(gateway.requests.count == 1)
+    }
+
+    /// Somebody else may wear them by now, and the yes was for the one before (ADR 0065).
+    @Test func glassesThatComeOffDuringTheWaitAreAnotherWearing() async {
+        voice.glassesReported(isWorn: true)
+        await waitForTheTap()
+        voice.glassesReported(isWorn: false)
+        prompt.tap(true)
+        await waitUntil { gateway.requests.count == 2 }
+        #expect(gateway.requests.last?.voice?.wearing == voice.wearing)
+        #expect(gateway.requests.last?.voice?.wearing != gateway.requests.first?.voice?.wearing)
+    }
+
+    @Test func aPressDuringTheNoticeTakesTheQuestionAwayAndListens() async {
+        speaker.finishGate = Gate()
+        await ask()
+        askForTheTap()
+        await waitUntil { coordinator.state == .speaking && prompt.isShown }
+        #expect(coordinator.trigger() == .accepted)
+        await waitUntil { coordinator.state == .listening && !prompt.isShown }
+        #expect(gateway.requests.count == 1)
+    }
+
+    @Test func noNetworkAfterTheTapIsAFailureLikeAnyOther() async {
+        await waitForTheTap()
+        prompt.tap(true)
+        await waitUntil { gateway.requests.count == 2 }
+        let error = GatewayError(code: .unreachable, message: "No network.")
+        gateway.finish(throwing: error)
+        await waitUntil { coordinator.state == .idle }
+        #expect(coordinator.failure == .gateway(error))
+        #expect(gateway.requests.count == 2)
+    }
+
+    @Test func twoQuestionsInOneAnswerAreRefused() async {
+        await ask()
+        gateway.send(.confirm(ConfirmRequest(id: "id-1", seconds: 20)))
+        gateway.send(.confirm(ConfirmRequest(id: "id-2", seconds: 20)))
+        await expectInvalidResponse()
         #expect(gateway.requests.count == 1)
     }
 

@@ -727,8 +727,9 @@ public final class TurnCoordinator {
         var next = request
         next.confirm = .answered(id: id, result)
         next.watch = watch?.report()
-        // The gateway has the sound. It needs to know only that the same glasses are still on.
-        next.voice = request.voice.map { TurnVoice(data: Data(), wearing: $0.wearing) }
+        // The gateway has the sound. It needs to know only if the same glasses are still on, so this is the wearing of now: when they
+        // came off during the wait, the yes must not count for whoever has them (ADR 0065).
+        next.voice = TurnVoice(data: Data(), wearing: voice.wearing)
         return await readAnswer(from: gateway.startTurn(next), for: next)
     }
 
