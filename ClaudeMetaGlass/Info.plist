@@ -60,6 +60,10 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>When you ask for your heart rate, your Apple Watch measures it and Claude Meta Glass sends it with your question to your own gateway. The app does not save it.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Claude Meta Glass starts a short workout on your Apple Watch, because only then the watch measures at once. The workout is not saved.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Claude Meta Glass sends your position with a question, so Aternis can tell you the weather where you are. It is not saved.</string>
 	<key>NSLocalNetworkUsageDescription</key>

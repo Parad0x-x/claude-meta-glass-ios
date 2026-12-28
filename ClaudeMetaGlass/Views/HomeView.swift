@@ -64,7 +64,7 @@ struct HomeView: View {
             gatewayCheckCount += 1
             composition.camera.cancelTest()
         }) {
-            SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice)
+            SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice, watch: composition.watch)
                 .environment(composition.camera)
                 .environment(composition.ownership)
         }
