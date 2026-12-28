@@ -20,7 +20,14 @@ public protocol Transcriber: AnyObject {
     /// Nil when it heard none since the last `transcribe(locale:)`.
     var timeSinceVoice: Duration? { get }
 
-    /// Stops listening and drops the text.
+    /// True while the app speaks and the user has said no word. Then only the last voice is kept: see
+    /// `VoiceRecording.isWaitingForTheUser`. It is false again after `transcribe(locale:)` and `takeVoice()`.
+    var isWaitingForTheUser: Bool { get set }
+
+    /// Hands over the voice that was heard until now, and goes on with an empty recording (ADR 0063).
+    func takeVoice() -> VoiceRecording
+
+    /// Stops listening and drops the text and the voice.
     func cancel()
 }
 

@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 @MainActor
-private final class FakeCamera: GlassesCamera {
+final class FakeCamera: GlassesCamera {
     var problem: CameraProblem?
+    var onWorn: (@MainActor (Bool?) -> Void)?
     var failure: (any Error)?
     var waits = false
     var stopGate: Gate?
@@ -118,6 +119,7 @@ struct TurnCoordinatorLookTests {
         await ask()
         #expect(gateway.requests.first?.camera == true)
         #expect(gateway.requests.first?.cameraProblem == nil)
+        #expect(gateway.requests.first?.voice != nil)
         clock.advance(by: .seconds(1))
         gateway.send(.delta("Recording, sir."))
         await waitUntil { coordinator.answer == "Recording, sir." }

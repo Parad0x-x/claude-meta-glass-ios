@@ -107,9 +107,25 @@ struct TurnCoordinatorListeningTests {
         clock.advance(by: .milliseconds(1))
         await waitUntil { coordinator.state == .thinking }
         #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(confirm)", "startTurn(Status update)"])
-        #expect(gateway.requests == [TurnRequest(sessionID: "session-1", text: "Status update", locale: "en-US")])
+        // Nobody made a sound that could be kept.
+        let voice = TurnVoice(data: Data(), wearing: gateway.requests.first?.voice?.wearing ?? "")
+        #expect(gateway.requests == [TurnRequest(sessionID: "session-1", text: "Status update", locale: "en-US", voice: voice)])
         // Every timer has stopped.
         #expect(clock.sleeperCount == 0)
+    }
+
+    /// Only the voice of this question goes with it, and nothing of it stays (ADR 0063).
+    @Test func aQuestionTakesItsVoiceAlong() async {
+        await startListening()
+        transcriber.speak(0.25)
+        await hear("Status update")
+        transcriber.speak(0.5)
+        clock.advance(by: .milliseconds(2_200))
+        await waitUntil { !gateway.requests.isEmpty }
+
+        #expect(gateway.requests.first?.voice?.data == pcm(0.25) + pcm(0.5))
+        #expect(gateway.requests.first?.voice?.overAnswer == nil)
+        #expect(transcriber.voice.isEmpty)
     }
 
     @Test func aChangedPartialRestartsTheSilenceTimer() async {

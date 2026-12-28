@@ -60,6 +60,10 @@ public protocol GlassesCamera: AnyObject {
 
     /// Returns when the camera is off, or after 10 seconds. The glasses play no sound of the app while the camera runs.
     func waitUntilOff() async
+
+    /// Called with what the glasses say about being worn: at first what they know already, then after every change of their state.
+    /// Nil means that they do not know. It works without a recording and without the permission for the camera (ADR 0065).
+    var onWorn: (@MainActor (Bool?) -> Void)? { get set }
 }
 
 /// How long the camera may take until its first picture. Developers report 2 to 16 seconds, and the link of Meta's toolkit

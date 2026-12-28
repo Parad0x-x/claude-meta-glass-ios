@@ -72,6 +72,11 @@ public final class VoiceSession {
     @ObservationIgnored public var onArmedState: (@MainActor (ArmedState) -> Void)?
     /// Called when the user turns armed mode on or off. It follows the switch, not the state: a call does not call it.
     @ObservationIgnored public var onArmedSwitch: (@MainActor (Bool) -> Void)?
+    /// Names one wearing of the glasses for the gateway: a new random value each time they come or go (ADR 0063), and each time
+    /// they are taken off (ADR 0065).
+    @ObservationIgnored private(set) var wearing = UUID().uuidString
+    /// If somebody wears the glasses, as far as they have told. Nil until they do.
+    @ObservationIgnored private var areGlassesWorn: Bool?
 
     @ObservationIgnored private let session: any AudioSessionManaging
     @ObservationIgnored private let engine: any EngineKeeping
@@ -97,6 +102,14 @@ public final class VoiceSession {
     @ObservationIgnored private var microphoneID: String?
     /// The last route that iOS told.
     @ObservationIgnored private var route = AudioRoute.none
+    /// If the glasses are connected, as far as the app knows. They can be connected while iOS uses another microphone.
+    @ObservationIgnored private var areGlassesConnected = false {
+        didSet {
+            if areGlassesConnected != oldValue {
+                wearing = UUID().uuidString
+            }
+        }
+    }
     /// How often the route or the list of microphones has changed. An answer of iOS from before a change is old.
     @ObservationIgnored private var routeChangeCount = 0
     /// True after the engine stopped in the middle of its work, until a turn has started it again.
@@ -271,8 +284,13 @@ public final class VoiceSession {
                 // would add another round of attempts.
                 keepArmed()
             }
-            if case let .routeChanged(route, _) = event {
+            if case let .routeChanged(route, reason) = event {
                 noteMicrophone(of: route)
+                // Only this reason says that a device is gone. After every other change the glasses are only not in use, for example
+                // because another headset came, and the same person still wears them.
+                if reason == .oldDeviceUnavailable, !isOnGlasses {
+                    areGlassesConnected = false
+                }
             }
         case .mediaServicesReset:
             // iOS has restarted its audio services. The session is not active any more, and the engine is dead.
@@ -288,6 +306,18 @@ public final class VoiceSession {
                 setState(.starting)
             }
             requestArming()
+        }
+    }
+
+    /// Takes what the glasses say about being worn, or nil when they do not know. It can come late or never, so it changes nothing
+    /// but `wearing`: the turn and armed mode go on (ADR 0065).
+    func glassesReported(isWorn: Bool?) {
+        guard let isWorn, isWorn != areGlassesWorn else {
+            return
+        }
+        areGlassesWorn = isWorn
+        if !isWorn {
+            wearing = UUID().uuidString
         }
     }
 
@@ -602,7 +632,9 @@ public final class VoiceSession {
     /// once, before the app has looked for the glasses again (ADR 0044).
     private func noteMicrophone(of route: AudioRoute) {
         self.route = route
-        if !isOnGlasses, armedState == .armed {
+        if isOnGlasses {
+            areGlassesConnected = true
+        } else if armedState == .armed {
             setState(.starting)
         }
     }
@@ -616,6 +648,7 @@ public final class VoiceSession {
     private func areGlassesThere() async -> Bool {
         let headsets = await session.bluetoothInputs()
         let areThere = headsets.contains(where: glasses().matches)
+        areGlassesConnected = areThere
         otherHeadset = areThere ? nil : headsets.first?.name
         return areThere
     }

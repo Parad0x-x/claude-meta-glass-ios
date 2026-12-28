@@ -265,6 +265,73 @@ struct TalkOverAnswerTests {
         #expect(transcriptions == 2)
     }
 
+    /// The gateway hears that the voice of the app can be in the sound, and nothing from long before the words (ADR 0063).
+    @Test(arguments: [false, true])
+    func wordsOverTheAnswerSayThatTheAppSpoke(isPress: Bool) async {
+        _ = await askUntilTheAnswerPlays()
+        #expect(gateway.requests.first?.voice?.overAnswer == nil)
+        for value: Float in [0.1, 0.1, 0.1, 0.2, 0.3, 0.4] {
+            transcriber.speak(value)
+        }
+        await hear("what about")
+        transcriber.speak(0.5)
+        if isPress {
+            coordinator.trigger()
+        }
+        await wait(300)
+        transcriber.speak(0.6)
+        await hear("what about Spain")
+        await wait(2_200)
+
+        #expect(gateway.requests.last?.text == "what about Spain")
+        #expect(gateway.requests.last?.voice?.overAnswer == true)
+        #expect(gateway.requests.last?.voice?.data == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].map(pcm).reduce(Data(), +))
+    }
+
+    /// The question began after the voice of the app, so nothing from before is in the sound.
+    @Test(arguments: [nil, "stop"])
+    func aQuestionAfterTheAnswerHasOnlyItsOwnVoice(hush: String?) async {
+        let end = await askUntilTheAnswerPlays()
+        transcriber.speak(0.1)
+        if let hush {
+            await hear(hush)
+            await wait(700)
+        } else {
+            end.open()
+        }
+        await waitUntil { coordinator.state == .listening }
+        await settle()
+        for _ in 0 ..< 5 {
+            transcriber.speak(0.5)
+        }
+        await hear("what about Spain")
+        await wait(2_200)
+
+        #expect(transcriptions == 2)
+        #expect(gateway.requests.last?.text == "what about Spain")
+        #expect(gateway.requests.last?.voice?.overAnswer == nil)
+        #expect(gateway.requests.last?.voice?.data == (0 ..< 5).map { _ in pcm(0.5) }.reduce(Data(), +))
+    }
+
+    /// The words over the answer are the beginning of the question. "Stop" is not, and neither is the voice of the app (ADR 0065).
+    @Test(arguments: [("what about", true), ("stop", false), ("The capital of France", false)])
+    func glassesThatComeOffAfterTheWordsOverTheAnswer(words: String, isBeginning: Bool) async {
+        let end = await askUntilTheAnswerPlays(isStart: !isBeginning)
+        let first = voice.wearing
+        await hear(words)
+        voice.glassesReported(isWorn: false)
+        await wait(700)
+        end.open()
+        await waitUntil { coordinator.state == .listening }
+        await settle()
+        await hear("\(words) what about Spain")
+        await wait(2_200)
+
+        #expect(gateway.requests.count == 2)
+        #expect(voice.wearing != first)
+        #expect(gateway.requests.last?.voice?.wearing == (isBeginning ? first : voice.wearing))
+    }
+
     /// Nothing was heard, so the same recognition goes on through the start cue, and no first word is lost.
     /// The user goes on a moment after the end. The words must not be sent before that.
     @Test(arguments: [false, true])
