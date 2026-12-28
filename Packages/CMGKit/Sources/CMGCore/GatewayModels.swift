@@ -13,6 +13,8 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let news: String?
     /// The language of the text, for example `en-US`.
     public let locale: String
+    /// The time zone the phone is in, for example `America/New_York`: the gateway tells and understands times by it (ADR 0067).
+    public let timeZone: String
     /// `AnswerAudio.requestFormat` asks the gateway to send the answer as sound too. Nil leaves the field out.
     public let audio: String?
 
@@ -33,12 +35,13 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public init(
         sessionID: String, text: String?, news: String? = nil, locale: String, audio: String? = nil,
         camera: Bool = false, cameraProblem: CameraProblem? = nil, media: TurnMedia? = nil, location: PhoneFix? = nil,
-        voice: TurnVoice? = nil
+        voice: TurnVoice? = nil, timeZone: String = TimeZone.autoupdatingCurrent.identifier
     ) {
         self.sessionID = sessionID
         self.text = text
         self.news = news
         self.locale = locale
+        self.timeZone = timeZone
         self.audio = audio
         self.location = location
         self.camera = camera && media == nil ? true : nil
@@ -54,6 +57,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case text
         case news
         case locale
+        case timeZone = "time_zone"
         case audio
         case camera
         case cameraProblem = "camera_problem"

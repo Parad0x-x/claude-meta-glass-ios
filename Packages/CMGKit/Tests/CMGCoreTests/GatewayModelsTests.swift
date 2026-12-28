@@ -4,10 +4,14 @@ import Testing
 
 struct GatewayModelsTests {
     @Test func turnRequestEncodesTheGatewayKeys() throws {
-        let request = TurnRequest(sessionID: "abc-123", text: "What time is it?", locale: "en-US")
+        let request = TurnRequest(sessionID: "abc-123", text: "What time is it?", locale: "en-US", timeZone: "Asia/Tokyo")
         let data = try JSONEncoder().encode(request)
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
-        #expect(object == ["session_id": "abc-123", "text": "What time is it?", "locale": "en-US"])
+        #expect(object == ["session_id": "abc-123", "text": "What time is it?", "locale": "en-US", "time_zone": "Asia/Tokyo"])
+    }
+
+    @Test func turnRequestTellsTheTimeZoneOfThePhone() {
+        #expect(TurnRequest(sessionID: "a", text: "Hi", locale: "en").timeZone == TimeZone.current.identifier)
     }
 
     @Test func turnRequestAsksForTheSoundOfTheAnswer() throws {
@@ -113,7 +117,7 @@ struct GatewayModelsTests {
     @Test func newsHasItsIDAndNoText() throws {
         let request = TurnRequest(sessionID: "a", text: nil, news: "n12", locale: "en", voice: TurnVoice(data: Data(), wearing: "w-1"))
         let sent = try keys(request)
-        #expect(Set(sent.keys) == ["session_id", "locale", "news", "voice"])
+        #expect(Set(sent.keys) == ["session_id", "locale", "time_zone", "news", "voice"])
         #expect(sent["news"] as? String == "n12")
         #expect(try keys(TurnRequest(sessionID: "a", text: "Hi", locale: "en"))["news"] == nil)
     }

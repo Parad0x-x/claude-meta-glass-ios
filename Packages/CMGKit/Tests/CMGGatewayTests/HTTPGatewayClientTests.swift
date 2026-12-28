@@ -126,6 +126,7 @@ struct HTTPGatewayClientTests {
             "session_id": "session-1",
             "text": "What does this label say?",
             "locale": "en-US",
+            "time_zone": TimeZone.current.identifier,
         ])
     }
 
