@@ -93,11 +93,12 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
         completionHandler()
     }
 
-    /// Without this, iOS shows nothing while the app is on the screen.
+    /// Without this, iOS shows nothing while the app is on the screen. A banner goes away after a few seconds; `.list` keeps the
+    /// question in Notification Center until its time is over.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        completionHandler([.banner, .list, .sound])
     }
 }
