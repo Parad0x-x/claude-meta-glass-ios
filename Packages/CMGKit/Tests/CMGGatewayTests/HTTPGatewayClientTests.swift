@@ -799,6 +799,7 @@ private extension TurnEvent {
         case .audio: "audio"
         case .look: "look"
         case .measure: "measure"
+        case .confirm: "confirm"
         case .done: "done"
         case .failed: "failed"
         }
