@@ -707,6 +707,72 @@ struct HTTPGatewayClientTests {
         #expect(await client.checkHealth() == false)
         #expect(server.requests.isEmpty)
     }
+
+    // MARK: News
+
+    /// Reads the stream to its end.
+    private func collect(_ stream: AsyncThrowingStream<NewsEvent, any Error>) async -> (events: [NewsEvent], error: GatewayError?) {
+        var events: [NewsEvent] = []
+        do {
+            for try await event in stream {
+                events.append(event)
+            }
+        } catch {
+            return (events, error as? GatewayError)
+        }
+        return (events, nil)
+    }
+
+    @Test func holdsAConnectionForNews() async throws {
+        let server = StubServer()
+        server.answer("/v1/events", with: .response(StubResponse(chunks: [
+            ": hello\n\n",
+            sse("news", #"{"id":"n12","kind":"result","expires_seconds":1800}"#),
+            sse("weather", "{}") + sse("news", "broken") + ": still here\n\n",
+            sse("gone", #"{"id":"n12"}"#),
+        ])))
+
+        let result = await collect(makeClient(server, token: "secret").news(sessionID: "session-1", wearing: "w-1"))
+
+        #expect(result.events == [.opened, .news(News(id: "n12", lifetime: .seconds(1_800))), .gone(id: "n12")])
+        #expect(result.error == nil)
+        let sent = try #require(server.requests.first)
+        #expect(sent.method == "GET")
+        #expect(sent.query == "session_id=session-1&wearing=w-1")
+        #expect(sent.header("Authorization") == "Bearer secret")
+        #expect(sent.header("Accept") == "text/event-stream")
+        // Two comments of the gateway may get lost before the connection counts as dead.
+        #expect(sent.timeout == 120)
+    }
+
+    @Test(arguments: [(404, GatewayError.Code.notFound), (401, .invalidResponse), (500, .invalidResponse)])
+    func onlyA404SaysThatTheGatewayKnowsNoNews(status: Int, code: GatewayError.Code) async {
+        let server = StubServer()
+        server.answer("/v1/events", with: .response(StubResponse(status: status, chunks: [#"{"detail":"no"}"#])))
+
+        let result = await collect(makeClient(server).news(sessionID: "session-1", wearing: "w-1"))
+
+        #expect(result.events.isEmpty)
+        #expect(result.error?.code == code)
+    }
+
+    @Test func closesTheConnectionForNewsWhenTheReaderIsCancelled() async {
+        let server = StubServer()
+        server.answer("/v1/events", with: .response(StubResponse(chunks: [StubResponse.padding], ending: .holdOpen)))
+        let opened = OSAllocatedUnfairLock(initialState: false)
+        let reader = Task { [client = makeClient(server)] in
+            for try await _ in client.news(sessionID: "session-1", wearing: "w-1") {
+                opened.withLock { $0 = true }
+            }
+        }
+        while !opened.withLock({ $0 }) {
+            await Task.yield()
+        }
+
+        reader.cancel()
+
+        #expect(await server.waitForStopLoading())
+    }
 }
 
 private extension TurnEvent {

@@ -77,6 +77,11 @@ public protocol GatewayClient: Sendable {
     /// A `break` out of the loop while the caller still holds the stream does not cancel it.
     func startTurn(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error>
 
+    /// Holds the connection on which the gateway says that it has news (ADR 0066). `wearing` tells it for whom.
+    /// The stream throws when the connection fails, when it is dead, and `GatewayError.Code.notFound` when the gateway knows no news.
+    /// It is closed in the same ways as the one of `startTurn(_:)`.
+    func news(sessionID: String, wearing: String) -> AsyncThrowingStream<NewsEvent, any Error>
+
     /// Asks the gateway if it is up. Returns true when it answers.
     func checkHealth() async -> Bool
 }

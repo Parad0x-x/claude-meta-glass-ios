@@ -74,7 +74,7 @@ public final class VoiceSession {
     @ObservationIgnored public var onArmedSwitch: (@MainActor (Bool) -> Void)?
     /// Names one wearing of the glasses for the gateway: a new random value each time they come or go (ADR 0063), and each time
     /// they are taken off (ADR 0065).
-    @ObservationIgnored private(set) var wearing = UUID().uuidString
+    private(set) var wearing = UUID().uuidString
     /// If somebody wears the glasses, as far as they have told. Nil until they do.
     @ObservationIgnored private var areGlassesWorn: Bool?
 

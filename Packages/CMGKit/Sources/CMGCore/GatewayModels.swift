@@ -198,6 +198,8 @@ public struct GatewayError: Error, Sendable, Equatable {
         case unreachable
         /// The app found it: there is no gateway address or token yet.
         case notConfigured = "not_configured"
+        /// The app found it: the gateway is too old to have news (ADR 0066).
+        case notFound = "not_found"
         /// The app found it: the answer of the gateway is not valid.
         case invalidResponse = "invalid_response"
         /// A code this app version does not know.

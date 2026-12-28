@@ -53,6 +53,7 @@ struct StubResponse: Sendable {
 struct RecordedRequest: Sendable {
     let method: String
     let path: String
+    let query: String?
     let headers: [String: String]
     let body: Data
     /// The `timeoutInterval` of the request, in seconds.
@@ -179,6 +180,7 @@ final class StubURLProtocol: URLProtocol {
         server.record(RecordedRequest(
             method: request.httpMethod ?? "",
             path: url.path,
+            query: url.query,
             headers: request.allHTTPHeaderFields ?? [:],
             body: bodyOfRequest(),
             timeout: request.timeoutInterval

@@ -42,16 +42,24 @@ public func followWakePhrase(
     Task {
         while true {
             followState()
-            await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = voice.armedState
-                    _ = coordinator.state
-                } onChange: {
-                    changed.resume()
-                }
+            await waitForChange {
+                _ = voice.armedState
+                _ = coordinator.state
             }
-            // onChange runs before the new value is stored; read it after the setter has finished.
-            await Task.yield()
         }
     }
+}
+
+/// Returns when one of the values that `read` reads has changed.
+@MainActor
+func waitForChange(of read: () -> Void) async {
+    await withCheckedContinuation { (changed: CheckedContinuation<Void, Never>) in
+        withObservationTracking {
+            read()
+        } onChange: {
+            changed.resume()
+        }
+    }
+    // onChange runs before the new value is stored; read it after the setter has finished.
+    await Task.yield()
 }

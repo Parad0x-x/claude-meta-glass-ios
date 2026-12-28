@@ -41,6 +41,9 @@ public final class HTTPGatewayClient: GatewayClient {
     /// The server reads the whole recording before sending headers. Do not depend on outgoing bytes
     /// resetting the wait for incoming data on a slow mobile connection (ADR 0055).
     private static let recordingTimeout: TimeInterval = 180
+    /// The gateway sends a comment on the connection for news about every 50 seconds. Without one for this long, in seconds, the
+    /// connection is dead (ADR 0066).
+    private static let newsTimeout: TimeInterval = 120
 
     private let configuration: @Sendable () -> GatewayConfiguration?
     private let session: URLSession
@@ -77,10 +80,22 @@ public final class HTTPGatewayClient: GatewayClient {
     /// It is cancelled when the task that reads the stream is cancelled, or when the stream is released.
     /// A `break` while the caller still holds the stream does not cancel it. See the type comment for how the stream ends.
     public func startTurn(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error> {
+        Self.stream { try await self.run(request, into: $0) }
+    }
+
+    /// Sends `GET /v1/events` and streams what the gateway says about its news. It ends as `startTurn(_:)` does. A message that the app
+    /// cannot read is skipped.
+    public func news(sessionID: String, wearing: String) -> AsyncThrowingStream<NewsEvent, any Error> {
+        Self.stream { try await self.holdNews(sessionID: sessionID, wearing: wearing, into: $0) }
+    }
+
+    private static func stream<Event: Sendable>(
+        _ work: @escaping @Sendable (AsyncThrowingStream<Event, any Error>.Continuation) async throws -> Void
+    ) -> AsyncThrowingStream<Event, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    try await self.run(request, into: continuation)
+                    try await work(continuation)
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: Self.failure(from: error))
@@ -166,13 +181,34 @@ public final class HTTPGatewayClient: GatewayClient {
         return urlRequest
     }
 
-    /// Reads the SSE body byte by byte and yields each event as soon as its message is complete.
+    /// Yields each event as soon as its message is complete. Returns after `done` or an `error` event.
     private func readEvents(
         from bytes: URLSession.AsyncBytes,
         into continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation
     ) async throws {
-        var parser = SSEParser()
         let decoder = JSONDecoder()
+        let isComplete = try await readMessages(from: bytes) { message in
+            guard let event = try Self.event(from: message, decoder: decoder) else {
+                return false
+            }
+            continuation.yield(event)
+            return event.endsTurn
+        }
+        // The parser drops a half message, so only a complete `done` or `error` counts.
+        guard isComplete else {
+            throw GatewayError(
+                code: .invalidResponse,
+                message: "The answer ended before the gateway said that it was done."
+            )
+        }
+    }
+
+    /// Reads the SSE body byte by byte, until `endsStream` returns true for a message. Returns false when the body ended before.
+    private func readMessages(
+        from bytes: URLSession.AsyncBytes,
+        until endsStream: (SSEMessage) throws -> Bool
+    ) async throws -> Bool {
+        var parser = SSEParser()
         var bytesSinceLastMessage = 0
         for try await byte in bytes {
             bytesSinceLastMessage += 1
@@ -187,22 +223,48 @@ public final class HTTPGatewayClient: GatewayClient {
             if !messages.isEmpty {
                 bytesSinceLastMessage = 0
             }
-            for message in messages {
-                guard let event = try Self.event(from: message, decoder: decoder) else {
-                    continue
-                }
-                continuation.yield(event)
-                if event.endsTurn {
-                    return
-                }
+            for message in messages where try endsStream(message) {
+                return true
             }
         }
-        // The body ended. The parser drops a half message, so only a complete `done` or `error` counts.
-        _ = parser.finish()
-        throw GatewayError(
-            code: .invalidResponse,
-            message: "The answer ended before the gateway said that it was done."
+        return false
+    }
+
+    // MARK: The connection for news
+
+    /// Holds the connection until the gateway or the reader ends it, or until nothing came for `newsTimeout`.
+    private func holdNews(
+        sessionID: String,
+        wearing: String,
+        into continuation: AsyncThrowingStream<NewsEvent, any Error>.Continuation
+    ) async throws {
+        guard let configuration = configuration() else {
+            throw GatewayError(code: .notConfigured, message: "The gateway address or token is not set.")
+        }
+        var urlRequest = URLRequest(
+            url: configuration.baseURL.appending(path: "v1/events").appending(queryItems: [
+                URLQueryItem(name: "session_id", value: sessionID), URLQueryItem(name: "wearing", value: wearing),
+            ]),
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: Self.newsTimeout
         )
+        urlRequest.setValue("Bearer \(configuration.token)", forHTTPHeaderField: "Authorization")
+        urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await session.bytes(for: urlRequest)
+        defer { bytes.task.cancel() }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else {
+            // Nobody sees or hears the reason, so the body is not read.
+            throw GatewayError(
+                code: status == 404 ? .notFound : .invalidResponse, message: "The gateway answered with the status \(status ?? 0).")
+        }
+        continuation.yield(.opened)
+        _ = try await readMessages(from: bytes) { message in
+            if let event = NewsEvent(name: message.event, data: message.data) {
+                continuation.yield(event)
+            }
+            return false
+        }
     }
 
     /// Reads the JSON of one message. Returns nil for an event that this app does not know.

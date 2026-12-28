@@ -42,7 +42,7 @@ public enum TurnFailure: Sendable, Equatable {
             "I'm still busy with the last question. Try again in a moment."
         case .upstreamOverloaded:
             "Claude is busy right now. Try again in a moment."
-        case .badRequest, .payloadTooLarge, .upstreamError, .invalidResponse, .unknown:
+        case .badRequest, .payloadTooLarge, .upstreamError, .notFound, .invalidResponse, .unknown:
             generic
         }
     }

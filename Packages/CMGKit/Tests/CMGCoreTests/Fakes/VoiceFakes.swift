@@ -213,6 +213,49 @@ final class FakeGateway: GatewayClient {
         true
     }
 
+    // MARK: The connection for news
+
+    struct NewsConnection: Equatable {
+        let sessionID: String
+        let wearing: String
+    }
+
+    private(set) var newsConnections: [NewsConnection] = []
+    private var newsContinuation: AsyncThrowingStream<NewsEvent, any Error>.Continuation?
+    private var newsFlags: [StreamCancelFlag] = []
+
+    /// The connections that nobody has closed, neither the app nor the test.
+    var openNewsConnections: Int {
+        newsFlags.filter { !$0.isSet }.count
+    }
+
+    var lastNewsConnectionWasClosed: Bool {
+        newsFlags.last?.isSet ?? false
+    }
+
+    nonisolated func news(sessionID: String, wearing: String) -> AsyncThrowingStream<NewsEvent, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<NewsEvent, any Error>.makeStream()
+        let flag = StreamCancelFlag()
+        continuation.onTermination = { _ in
+            flag.set()
+        }
+        MainActor.assumeIsolated {
+            newsConnections.append(NewsConnection(sessionID: sessionID, wearing: wearing))
+            newsContinuation = continuation
+            newsFlags.append(flag)
+        }
+        return stream
+    }
+
+    func sendNews(_ event: NewsEvent) {
+        newsContinuation?.yield(event)
+    }
+
+    /// The connection breaks.
+    func finishNews(throwing error: (any Error)? = nil) {
+        newsContinuation?.finish(throwing: error)
+    }
+
     /// Sends an event of the answer of the last request.
     func send(_ event: TurnEvent) {
         continuation?.yield(event)
