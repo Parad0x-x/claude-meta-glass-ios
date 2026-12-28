@@ -24,7 +24,7 @@ jobs:
       - name: Build for iPhone without signing
         run: |
           xcodebuild build -project ClaudeMetaGlass.xcodeproj -scheme ClaudeMetaGlass -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+            -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
       - name: Package the IPA
         run: |

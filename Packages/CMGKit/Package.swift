@@ -5,7 +5,8 @@ import PackageDescription
 // Each module has one job. See "Repositories" in docs/PLAN.md.
 let package = Package(
     name: "CMGKit",
-    platforms: [.iOS("17.2")],
+    // The watch app uses only CMGCore (ADR 0064).
+    platforms: [.iOS("17.2"), .watchOS(.v10)],
     products: [
         .library(name: "CMGCore", targets: ["CMGCore"]),
         .library(name: "CMGAudio", targets: ["CMGAudio"]),
