@@ -70,3 +70,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0060](0060-give-the-camera-time-and-keep-its-picture.md) | Give the camera time, and keep its picture | Accepted |
 | [0061](0061-arm-without-opening-the-app.md) | Arm without opening the app | Accepted |
 | [0062](0062-send-the-position-with-a-question.md) | Send the phone's position with a question, and never wait for it in the background | Accepted |
+| [0064](0064-measure-the-heart-rate-when-asked.md) | Measure the heart rate on the watch when the gateway asks, and stop soon after | Accepted |

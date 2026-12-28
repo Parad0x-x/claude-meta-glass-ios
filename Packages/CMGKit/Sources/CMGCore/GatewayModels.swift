@@ -20,6 +20,8 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let cameraProblem: CameraProblem.Step?
     /// The reason of `cameraProblem`.
     public let cameraDetail: String?
+    /// If the watch can measure, or what it measured (ADR 0064). Nil leaves the field out: there is no watch.
+    public var watch: TurnWatch?
     public let media: TurnMedia?
     /// Where the phone is, when the owner allowed it. Nil leaves the field out, and the gateway then uses no position.
     public let location: PhoneFix?
@@ -48,13 +50,14 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case camera
         case cameraProblem = "camera_problem"
         case cameraDetail = "camera_detail"
+        case watch
         case media
         case location
     }
 }
 
 /// The gateway takes at most 200 characters, and it counts Unicode scalars, not the letters on the screen.
-private func shortDetail(_ text: String) -> String {
+func shortDetail(_ text: String) -> String {
     String(String.UnicodeScalarView(text.unicodeScalars.prefix(200)))
 }
 
@@ -140,6 +143,8 @@ public enum TurnEvent: Sendable, Equatable {
     case audio(AnswerAudio)
     /// The gateway needs a recording before it can answer (ADR 0053).
     case look(LookRequest)
+    /// The gateway needs a new reading of the watch before it can answer (ADR 0064).
+    case measure(MeasureRequest)
     /// The answer is complete.
     case done(TurnSummary)
     /// The gateway or Claude failed during the turn.

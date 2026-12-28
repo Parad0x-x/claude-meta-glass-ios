@@ -87,6 +87,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let speaker: any Speaker
     @ObservationIgnored private let gateway: any GatewayClient
     @ObservationIgnored private let camera: (any GlassesCamera)?
+    @ObservationIgnored private let watch: WatchHeart?
     @ObservationIgnored private let location: (any PhoneLocating)?
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
@@ -124,6 +125,7 @@ public final class TurnCoordinator {
     /// - Parameters:
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway. Otherwise it hears what is missing.
+    ///   - watch: The heart rate of the watch, when available.
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
@@ -139,6 +141,7 @@ public final class TurnCoordinator {
         speaker: any Speaker,
         gateway: any GatewayClient,
         camera: (any GlassesCamera)? = nil,
+        watch: WatchHeart? = nil,
         location: (any PhoneLocating)? = nil,
         clock: any TurnClock,
         locale: @escaping @MainActor () -> String,
@@ -154,6 +157,7 @@ public final class TurnCoordinator {
         self.speaker = speaker
         self.gateway = gateway
         self.camera = camera
+        self.watch = watch
         self.location = location
         self.clock = clock
         currentLocale = locale
@@ -168,7 +172,7 @@ public final class TurnCoordinator {
     /// The talk button, and every other trigger.
     ///
     /// - Idle: starts a turn, unless the audio check uses the audio (ADR 0033).
-    /// - Listening or capturing: cancels the turn. A stopped recording is discarded.
+    /// - Listening or capturing: cancels the turn. A stopped recording or measurement is discarded.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
     /// - Thinking: does nothing (ADR 0032), but cancels the turn while a recording is sent (ADR 0057). An error sentence after a failure while thinking plays in the
@@ -463,7 +467,9 @@ public final class TurnCoordinator {
         // The request starts now, not later when the task runs. Only the task holds the stream,
         // so the stream is released when the task ends.
         isConversationOver = false
-        let task = Task { [events = gateway.startTurn(request)] in
+        var request = request
+        request.watch = watch?.report()
+        let task = Task { [request, events = gateway.startTurn(request)] in
             // Music pauses while the gateway thinks, so this costs no time, and before the first sentence is spoken (ADR 0043).
             await voice.beginAnswer()
             return await readAnswer(from: events, for: request)
@@ -490,6 +496,9 @@ public final class TurnCoordinator {
         for request: TurnRequest
     ) async -> TurnFailure? {
         var look: LookRequest?
+        /// Runs from the event on, also while the notice is spoken: the watch needs seconds to start (ADR 0064).
+        var measurement: Task<TurnWatch, Never>?
+        defer { measurement?.cancel() }
         var chunker = SentenceChunker()
         /// The sentences that wait for their sound.
         var unspoken: [String] = []
@@ -521,13 +530,20 @@ public final class TurnCoordinator {
                     speaker.enqueue(audio)
                 case let .look(wanted):
                     // Only the first request can offer the camera. A second look never starts another recording.
-                    guard request.camera == true, look == nil else {
+                    guard request.camera == true, look == nil, measurement == nil else {
                         return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected camera request."))
                     }
                     look = wanted
+                case let .measure(wanted):
+                    // As for the camera: only the first request offers the watch, so there is no second measurement.
+                    guard let watch, request.watch?.ready == true, look == nil, measurement == nil else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected watch request."))
+                    }
+                    measurement = Task { await watch.measure(within: .seconds(wanted.seconds)) }
                 case let .done(summary):
-                    guard (summary.stopReason == "look") == (look != nil) else {
-                        return .gateway(GatewayError(code: .invalidResponse, message: "The look and stop reason disagree."))
+                    guard (summary.stopReason == "look") == (look != nil),
+                          (summary.stopReason == "measure") == (measurement != nil) else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "The look or measurement and the stop reason disagree."))
                     }
                     isConversationOver = summary.endsConversation
                     if !hasSound {
@@ -538,10 +554,13 @@ public final class TurnCoordinator {
                         await speaker.waitUntilFinished()
                     }
                     // A press or words just before the notice ended start a new question instead.
-                    guard let look, !Task.isCancelled, overAnswer?.hasWords != true else {
+                    guard look != nil || measurement != nil, !Task.isCancelled, overAnswer?.hasWords != true else {
                         return nil
                     }
                     listenOverAnswer(false)
+                    guard let look else {
+                        return await answerWithReading(of: measurement, for: request)
+                    }
                     willStartCapture?()
                     state = .capturing
                     let missing = camera?.problem
@@ -586,6 +605,28 @@ public final class TurnCoordinator {
         }
         // A complete answer ends with `done`. Without it the answer was cut, and that must not look like success.
         return .gateway(GatewayError(code: .invalidResponse, message: "The answer stream ended without done."))
+    }
+
+    /// Waits for the watch and sends the question again with what it measured. A press cancels it, as it does a recording.
+    private func answerWithReading(of measurement: Task<TurnWatch, Never>?, for request: TurnRequest) async -> TurnFailure? {
+        state = .capturing
+        let result = await withTaskCancellationHandler {
+            await measurement?.value
+        } onCancel: {
+            measurement?.cancel()
+        }
+        guard !Task.isCancelled else { return nil }
+
+        // As after a look: only the new text can echo now.
+        answer = ""
+        soundStart = nil
+        state = .thinking
+        // It offers neither the watch nor the camera, so it never leads to a third request.
+        var next = TurnRequest(
+            sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio, location: request.location
+        )
+        next.watch = result
+        return await readAnswer(from: gateway.startTurn(next), for: next)
     }
 
     /// Waits for the camera to stop, also after a timeout. A recording that was complete before the stop counts (ADR 0060).

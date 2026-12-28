@@ -222,6 +222,8 @@ public final class HTTPGatewayClient: GatewayClient {
                     throw GatewayError(code: .invalidResponse, message: "The recording length is out of range.")
                 }
                 return .look(LookRequest(kind: look.kind, duration: .milliseconds(look.milliseconds)))
+            case "measure":
+                return .measure(try decoder.decode(MeasureRequest.self, from: data))
             case "done":
                 let done = try decoder.decode(DoneEventData.self, from: data)
                 return .done(TurnSummary(
@@ -371,7 +373,7 @@ private extension TurnEvent {
         switch self {
         case .done, .failed:
             true
-        case .turnStarted, .delta, .audio, .look:
+        case .turnStarted, .delta, .audio, .look, .measure:
             false
         }
     }

@@ -180,9 +180,8 @@ private extension TurnState {
     var talkLabel: String {
         switch self {
         case .idle: "Talk"
-        case .listening: "Stop"
+        case .listening, .capturing: "Stop"
         case .thinking: "Thinking…"
-        case .capturing: "Stop recording"
         case .speaking: "Interrupt"
         }
     }

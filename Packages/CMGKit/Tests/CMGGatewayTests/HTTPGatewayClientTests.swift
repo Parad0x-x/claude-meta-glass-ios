@@ -148,6 +148,19 @@ struct HTTPGatewayClientTests {
         ])
     }
 
+    @Test func readsAMeasurement() async {
+        let server = StubServer()
+        let measure = sse("measure", #"{"kind":"heart_rate","seconds":20}"#)
+        let done = sse("done", #"{"stop_reason":"measure","timing_ms":{"total":100}}"#)
+        answerTurns(server, StubResponse(chunks: [turnMessage, measure, done]))
+        let result = await collect(makeClient(server).startTurn(request))
+        #expect(result.events == [
+            .turnStarted(id: "turn_1"),
+            .measure(MeasureRequest(seconds: 20)),
+            .done(TurnSummary(stopReason: "measure", firstTokenMilliseconds: nil, totalMilliseconds: 100)),
+        ])
+    }
+
     @Test func theRecordingGetsTimeToUpload() async throws {
         let server = StubServer()
         answerTurns(server, StubResponse(chunks: [turnMessage, doneMessage]))
@@ -322,6 +335,8 @@ struct HTTPGatewayClientTests {
         sse("look", #"{"kind":"photo","milliseconds":30001}"#),
         sse("look", #"{"kind":"clip","milliseconds":200.5}"#),
         sse("look", #"{"kind":"clip"}"#),
+        sse("measure", #"{"kind":"steps","seconds":20}"#),
+        sse("measure", #"{"kind":"heart_rate","seconds":61}"#),
         sse("done", #"{"stop_reason":"end_turn"}"#),
         sse("error", #"{"code":"timeout"}"#),
     ])
@@ -702,6 +717,7 @@ private extension TurnEvent {
         case .delta: "delta"
         case .audio: "audio"
         case .look: "look"
+        case .measure: "measure"
         case .done: "done"
         case .failed: "failed"
         }
