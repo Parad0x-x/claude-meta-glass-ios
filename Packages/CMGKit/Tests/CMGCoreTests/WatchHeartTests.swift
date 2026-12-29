@@ -135,6 +135,22 @@ struct WatchHeartTests {
         #expect(link.starts == 4)
     }
 
+    /// The tap was made, so nobody has to be told to make it.
+    @Test func aTapWithoutAReadingIsNoMissingTap() async {
+        let result = await asking()
+        link.onMessage?(.measuring)
+        await settle()
+        clock.advance(by: .seconds(20))
+        #expect(await result.value.error == .timeout)
+
+        let notWorn = await asking()
+        link.onMessage?(.failure(.notWorn, detail: "locked"))
+        link.onMessage?(.measuring)
+        await settle()
+        clock.advance(by: .seconds(20))
+        #expect(await notWorn.value.error == .notWorn)
+    }
+
     @Test func withoutATapTheTimeRunsOutAndTheNotificationGoes() async {
         let result = await asking()
         clock.advance(by: .seconds(20))

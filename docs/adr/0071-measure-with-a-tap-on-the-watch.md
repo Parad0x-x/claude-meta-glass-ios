@@ -26,6 +26,7 @@ But a notification of the phone goes to the watch when the phone is locked or it
 - Opening the watch app by hand measures too. The phone holds that reading for a minute, so a question right after it is answered at once.
 - The app needs the permission for notifications. The owner gave it for ADR 0068.
 - With the watch app already on the screen watchOS shows no notification. So the watch app measures by itself when that notification arrives, without a tap, and shows every other one (added on 2026-12-29).
+- The watch app tells the phone when it starts to measure (`measuring`). So a tap without a reading ends in `timeout`, and `no_tap` means that nobody tapped (added on 2026-12-29).
 - Both apps must be new: an older watch app opens after the tap and does not measure.
 - A look at the watch app starts a session of a minute, and it ends a workout that another app records, unless that one gave a reading in the last 15 seconds.
 - **VERIFY** on the phone and the watch (steps in `README.md`): that the button opens the watch app, and how many seconds pass from the tap to the answer.

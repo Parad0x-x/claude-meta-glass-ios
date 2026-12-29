@@ -59,10 +59,10 @@ struct HeartMeterTests {
     @Test func itMeasuresForAMinuteAndSendsEveryReading() async {
         await meter.measure()
         #expect(meter.state == .measuring)
-        #expect(outbox.messages.isEmpty)
+        #expect(outbox.messages == [.measuring])
         sensor.onReading?(reading(72))
         sensor.onReading?(reading(74))
-        #expect(outbox.messages == [.reading(reading(72)), .reading(reading(74))])
+        #expect(outbox.messages == [.measuring, .reading(reading(72)), .reading(reading(74))])
         #expect(meter.last == reading(74))
         await waitUntil { clock.sleeperCount == 1 }
         clock.advance(by: .milliseconds(59_999))
@@ -94,7 +94,7 @@ struct HeartMeterTests {
         sensor.stored = reading(140, secondsAgo: age)
         await meter.measure()
         #expect(sensor.starts == (age == 15 ? 0 : 1))
-        #expect(outbox.messages == (age == 15 ? [.reading(reading(140, secondsAgo: 15))] : []))
+        #expect(outbox.messages == (age == 15 ? [.reading(reading(140, secondsAgo: 15))] : [.measuring]))
         #expect(meter.state == (age == 15 ? .idle : .measuring))
     }
 
@@ -136,7 +136,7 @@ struct HeartMeterTests {
     @Test func aWatchThatSeemsNotWornGoesOnMeasuring() async {
         sensor.problem = "locked"
         await meter.measure()
-        #expect(outbox.messages == [.failure(.notWorn, detail: "locked")])
+        #expect(outbox.messages == [.measuring, .failure(.notWorn, detail: "locked")])
         #expect(meter.state == .measuring)
         #expect(sensor.isRunning)
     }
@@ -146,7 +146,7 @@ struct HeartMeterTests {
         await waitUntil { clock.sleeperCount == 1 }
         sensor.onEnded?("Another workout started.")
         sensor.onEnded?("Again.")
-        #expect(outbox.messages == [.failure(.failed, detail: "Another workout started.")])
+        #expect(outbox.messages == [.measuring, .failure(.failed, detail: "Another workout started.")])
         #expect(meter.state == .failed(.failed))
         #expect(!sensor.isRunning)
         await waitUntil { clock.sleeperCount == 0 }

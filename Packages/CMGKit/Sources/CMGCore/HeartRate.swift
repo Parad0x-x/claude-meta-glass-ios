@@ -31,19 +31,23 @@ public enum WatchFailure: String, Sendable, CaseIterable, Encodable {
     case permission
     /// The watch app started, but no reading came in time.
     case timeout
-    /// iOS did not let the phone start the watch app, and no reading came from a tap on the watch either (ADR 0071).
+    /// iOS did not let the phone start the watch app, and nobody tapped to open it (ADR 0071).
     case noTap = "no_tap"
     case failed
 }
 
 /// What the watch app tells the phone.
 public enum WatchMessage: Sendable, Equatable {
+    /// The watch app runs and measures. A reading may still come, or not.
+    case measuring
     case reading(HeartReading)
     case failure(WatchFailure, detail: String?)
 
     /// WatchConnectivity takes only property lists.
     public var propertyList: [String: Any] {
         switch self {
+        case .measuring:
+            return ["measuring": true]
         case let .reading(reading):
             return ["heart_rate": reading.beatsPerMinute, "taken": reading.taken]
         case let .failure(failure, detail):
@@ -60,6 +64,8 @@ public enum WatchMessage: Sendable, Equatable {
         } else if let error = propertyList["error"] as? String {
             // A newer watch app may know more reasons.
             self = .failure(WatchFailure(rawValue: error) ?? .failed, detail: propertyList["detail"] as? String)
+        } else if propertyList["measuring"] as? Bool == true {
+            self = .measuring
         } else {
             return nil
         }

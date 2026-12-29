@@ -34,6 +34,7 @@ struct HeartRateTests {
     @Test func aMessageSurvivesTheWayToThePhone() {
         for message in [
             WatchMessage.reading(HeartReading(beatsPerMinute: 72, taken: now)),
+            .measuring,
             .failure(.notWorn, detail: "locked"),
             .failure(.failed, detail: nil),
         ] {

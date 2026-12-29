@@ -80,6 +80,7 @@ public final class HeartMeter {
             }
             state = .measuring
         }
+        send(.measuring)
         stopTimer?.cancel()
         stopTimer = Task { [weak self, clock] in
             try await clock.sleep(for: Self.runsFor)

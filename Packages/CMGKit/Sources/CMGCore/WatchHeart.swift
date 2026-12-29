@@ -138,7 +138,7 @@ public final class WatchHeart {
                 }
             case let .message(.failure(other, reason)):
                 return TurnWatch(error: other, detail: reason)
-            case .started:
+            case .started, .message(.measuring):
                 if failure == .unreachable || failure == .noTap { failure = .timeout }
             case .timeUp:
                 return TurnWatch(error: failure, detail: detail)
