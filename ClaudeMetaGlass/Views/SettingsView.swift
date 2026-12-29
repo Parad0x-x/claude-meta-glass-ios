@@ -4,7 +4,7 @@ import CMGSpeech
 import SwiftUI
 
 /// The Settings screen: gateway address, gateway token, language, wait after the last words, PC voice, glasses, armed mode,
-/// news, camera and watch.
+/// news, camera, watch and the question if it is the owner.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
 /// The address, the language, the wait and the switches go to `SettingsStore` as soon as they change.
@@ -15,6 +15,7 @@ struct SettingsView: View {
     /// Follows the switch for armed mode and the choice of the glasses at once.
     let voice: VoiceSession
     let watch: WatchHeart
+    let owner: OwnerNotification
     /// Follows its switch at once.
     let news: NewsListener
 
@@ -40,11 +41,12 @@ struct SettingsView: View {
     @State private var languageOptions: [String]
     private let supportedLanguages: [String]
 
-    init(settings: SettingsStore, tokens: any TokenStore, voice: VoiceSession, watch: WatchHeart, news: NewsListener) {
+    init(settings: SettingsStore, tokens: any TokenStore, voice: VoiceSession, watch: WatchHeart, owner: OwnerNotification, news: NewsListener) {
         self.settings = settings
         self.tokens = tokens
         self.voice = voice
         self.watch = watch
+        self.owner = owner
         self.news = news
         _silenceWait = State(initialValue: settings.silenceWait)
         _interruptsByTalking = State(initialValue: settings.interruptsByTalking)
@@ -76,6 +78,7 @@ struct SettingsView: View {
                 newsSection
                 CameraSection()
                 WatchSection(heart: watch)
+                OwnerSection(owner: owner)
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

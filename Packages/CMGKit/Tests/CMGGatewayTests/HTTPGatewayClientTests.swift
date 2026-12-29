@@ -162,6 +162,19 @@ struct HTTPGatewayClientTests {
         ])
     }
 
+    @Test func readsTheWishForATap() async {
+        let server = StubServer()
+        let confirm = sse("confirm", #"{"kind":"confirm","id":"id-1","seconds":20}"#)
+        let done = sse("done", #"{"stop_reason":"confirm","timing_ms":{"total":100}}"#)
+        answerTurns(server, StubResponse(chunks: [turnMessage, confirm, done]))
+        let result = await collect(makeClient(server).startTurn(request))
+        #expect(result.events == [
+            .turnStarted(id: "turn_1"),
+            .confirm(ConfirmRequest(id: "id-1", seconds: 20)),
+            .done(TurnSummary(stopReason: "confirm", firstTokenMilliseconds: nil, totalMilliseconds: 100)),
+        ])
+    }
+
     @Test func theRecordingGetsTimeToUpload() async throws {
         let server = StubServer()
         answerTurns(server, StubResponse(chunks: [turnMessage, doneMessage]))
@@ -338,6 +351,7 @@ struct HTTPGatewayClientTests {
         sse("look", #"{"kind":"clip"}"#),
         sse("measure", #"{"kind":"steps","seconds":20}"#),
         sse("measure", #"{"kind":"heart_rate","seconds":61}"#),
+        sse("confirm", #"{"seconds":20}"#),
         sse("done", #"{"stop_reason":"end_turn"}"#),
         sse("error", #"{"code":"timeout"}"#),
     ])
@@ -785,6 +799,7 @@ private extension TurnEvent {
         case .audio: "audio"
         case .look: "look"
         case .measure: "measure"
+        case .confirm: "confirm"
         case .done: "done"
         case .failed: "failed"
         }

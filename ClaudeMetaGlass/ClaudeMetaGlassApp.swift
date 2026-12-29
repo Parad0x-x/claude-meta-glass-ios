@@ -44,6 +44,7 @@ final class AppComposition {
     let ownership: AudioOwnership
     let camera: MetaGlassesCamera
     let watch: WatchHeart
+    let owner: OwnerNotification
     let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
@@ -72,6 +73,8 @@ final class AppComposition {
         let clock = SystemTurnClock()
         let watch = WatchHeart(link: PhoneWatchLink(), clock: clock)
         self.watch = watch
+        let owner = OwnerNotification()
+        self.owner = owner
         let voice = VoiceSession(
             session: session,
             engine: engine,
@@ -101,6 +104,7 @@ final class AppComposition {
             gateway: gateway,
             camera: camera,
             watch: watch,
+            owner: owner,
             location: PhoneLocationProvider(),
             clock: clock,
             locale: { settings.localeIdentifier },

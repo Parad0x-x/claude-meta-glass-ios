@@ -52,6 +52,8 @@ struct HomeView: View {
             }
             Task { await composition.followArmedSetting() }
             Task { await composition.camera.refresh() }
+            // Notifications may have been allowed or refused in the iOS Settings meanwhile.
+            Task { await composition.owner.refresh() }
         }
         // The audio check has given the audio back, so armed mode can have it.
         .onChange(of: composition.ownership.owner) { _, owner in
@@ -65,7 +67,7 @@ struct HomeView: View {
             composition.camera.cancelTest()
         }) {
             SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice, watch: composition.watch,
-                         news: composition.news)
+                         owner: composition.owner, news: composition.news)
                 .environment(composition.camera)
                 .environment(composition.ownership)
         }

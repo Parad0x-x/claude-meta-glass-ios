@@ -88,6 +88,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let gateway: any GatewayClient
     @ObservationIgnored private let camera: (any GlassesCamera)?
     @ObservationIgnored private let watch: WatchHeart?
+    @ObservationIgnored private let owner: (any OwnerPrompt)?
     @ObservationIgnored private let location: (any PhoneLocating)?
     @ObservationIgnored private let clock: any TurnClock
     @ObservationIgnored private let currentLocale: @MainActor () -> String
@@ -134,6 +135,7 @@ public final class TurnCoordinator {
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway. Otherwise it hears what is missing.
     ///   - watch: The heart rate of the watch, when available.
+    ///   - owner: Asks on the watch or the phone if it is the owner who speaks, when available (ADR 0068).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - wantsAnswerAudio: Returns true when the gateway must send the answer as sound too (ADR 0046).
@@ -150,6 +152,7 @@ public final class TurnCoordinator {
         gateway: any GatewayClient,
         camera: (any GlassesCamera)? = nil,
         watch: WatchHeart? = nil,
+        owner: (any OwnerPrompt)? = nil,
         location: (any PhoneLocating)? = nil,
         clock: any TurnClock,
         locale: @escaping @MainActor () -> String,
@@ -166,6 +169,7 @@ public final class TurnCoordinator {
         self.gateway = gateway
         self.camera = camera
         self.watch = watch
+        self.owner = owner
         self.location = location
         self.clock = clock
         currentLocale = locale
@@ -499,6 +503,9 @@ public final class TurnCoordinator {
             voice: voice
         )
         request.watch = watch?.report()
+        if news == nil, owner?.isAllowed == true {
+            request.confirm = .offered
+        }
         return request
     }
 
@@ -550,7 +557,12 @@ public final class TurnCoordinator {
         var look: LookRequest?
         /// Runs from the event on, also while the notice is spoken: the watch needs seconds to start (ADR 0064).
         var measurement: Task<TurnWatch, Never>?
-        defer { measurement?.cancel() }
+        /// As for the watch: the question can be tapped while the notice is still spoken (ADR 0068).
+        var tap: (id: String, answer: Task<OwnerAnswer, Never>)?
+        defer {
+            measurement?.cancel()
+            tap?.answer.cancel()
+        }
         var chunker = SentenceChunker()
         /// The sentences that wait for their sound.
         var unspoken: [String] = []
@@ -588,20 +600,27 @@ public final class TurnCoordinator {
                     speaker.enqueue(audio)
                 case let .look(wanted):
                     // Only the first request can offer the camera. A second look never starts another recording.
-                    guard request.camera == true, request.news == nil, look == nil, measurement == nil else {
+                    guard request.camera == true, request.news == nil, look == nil, measurement == nil, tap == nil else {
                         return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected camera request."))
                     }
                     look = wanted
                 case let .measure(wanted):
                     // As for the camera: only the first request offers the watch, so there is no second measurement.
-                    guard let watch, request.watch?.ready == true, request.news == nil, look == nil, measurement == nil else {
+                    guard let watch, request.watch?.ready == true, request.news == nil, look == nil, measurement == nil, tap == nil else {
                         return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected watch request."))
                     }
                     measurement = Task { await watch.measure(within: .seconds(wanted.seconds)) }
+                case let .confirm(wanted):
+                    // Only the first request offers it, so one question never asks for two taps.
+                    guard let owner, request.confirm == .offered, request.news == nil, look == nil, measurement == nil, tap == nil else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected question for the owner."))
+                    }
+                    tap = (wanted.id, Task { [clock] in await owner.answer(within: .seconds(wanted.seconds), clock: clock) })
                 case let .done(summary):
                     guard (summary.stopReason == "look") == (look != nil),
-                          (summary.stopReason == "measure") == (measurement != nil) else {
-                        return .gateway(GatewayError(code: .invalidResponse, message: "The look or measurement and the stop reason disagree."))
+                          (summary.stopReason == "measure") == (measurement != nil),
+                          (summary.stopReason == "confirm") == (tap != nil) else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "What the gateway needs and the stop reason disagree."))
                     }
                     isConversationOver = summary.endsConversation
                     if !hasSound {
@@ -612,10 +631,13 @@ public final class TurnCoordinator {
                         await speaker.waitUntilFinished()
                     }
                     // A press or words just before the notice ended start a new question instead.
-                    guard look != nil || measurement != nil, !Task.isCancelled, overAnswer?.hasWords != true else {
+                    guard look != nil || measurement != nil || tap != nil, !Task.isCancelled, overAnswer?.hasWords != true else {
                         return nil
                     }
                     listenOverAnswer(false)
+                    if let tap {
+                        return await answerWithTap(tap.answer, id: tap.id, for: request)
+                    }
                     guard let look else {
                         return await answerWithReading(of: measurement, for: request)
                     }
@@ -684,6 +706,30 @@ public final class TurnCoordinator {
             sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio, location: request.location
         )
         next.watch = result
+        return await readAnswer(from: gateway.startTurn(next), for: next)
+    }
+
+    /// Waits for the tap and sends the question again with it. A press cancels it, as it does a recording. Unlike a reading, the tap
+    /// answers no question of the user, so the camera and the watch are offered again.
+    private func answerWithTap(_ tap: Task<OwnerAnswer, Never>, id: String, for request: TurnRequest) async -> TurnFailure? {
+        state = .capturing
+        let result = await withTaskCancellationHandler {
+            await tap.value
+        } onCancel: {
+            tap.cancel()
+        }
+        guard !Task.isCancelled else { return nil }
+
+        // As after a look: only the new text can echo now.
+        answer = ""
+        soundStart = nil
+        state = .thinking
+        var next = request
+        next.confirm = .answered(id: id, result)
+        next.watch = watch?.report()
+        // The gateway has the sound. It needs to know only if the same glasses are still on, so this is the wearing of now: when they
+        // came off during the wait, the yes must not count for whoever has them (ADR 0065).
+        next.voice = TurnVoice(data: Data(), wearing: voice.wearing)
         return await readAnswer(from: gateway.startTurn(next), for: next)
     }
 
@@ -819,7 +865,7 @@ public final class TurnCoordinator {
                     }
                 case .done:
                     return .over(.nothingToSay)
-                case .look, .measure, .failed:
+                case .look, .measure, .confirm, .failed:
                     return .over(.failed)
                 }
             }
