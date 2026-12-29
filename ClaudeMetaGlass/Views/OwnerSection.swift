@@ -3,6 +3,9 @@ import SwiftUI
 
 /// Settings, "Is that you?": allows the question on the watch or the phone, and tries it (ADR 0068).
 struct OwnerSection: View {
+    /// Time to lock the phone. On an unlocked phone iOS shows the question there and never on the watch.
+    private static let wait = 5
+
     let owner: OwnerNotification
     @State private var result: String?
     @State private var isAsking = false
@@ -13,7 +16,7 @@ struct OwnerSection: View {
             Button("Try it", action: tryIt)
                 .disabled(isAsking)
             if isAsking {
-                ProgressView("Asking. With armed mode on, lock the phone now to see it on the watch.")
+                ProgressView("Lock the phone now to see it on the watch. The question comes \(Self.wait) seconds after your tap.")
             }
             if let result {
                 Text(result)
@@ -42,8 +45,8 @@ struct OwnerSection: View {
                 }
             }
             let clock = ContinuousClock()
-            let start = clock.now
-            let answer = await owner.answer(within: .seconds(20), clock: SystemTurnClock())
+            let start = clock.now + .seconds(Self.wait)
+            let answer = await owner.answer(within: .seconds(20), after: Self.wait, clock: SystemTurnClock())
             let seconds = (clock.now - start).formatted(.units(allowed: [.seconds], width: .wide, fractionalPart: .show(length: 1)))
             result = switch answer {
             case .yes: "You said yes after \(seconds)."

@@ -107,6 +107,17 @@ struct TurnCoordinatorConfirmTests {
         await waitUntil { gateway.requests.count == 2 }
         #expect(gateway.requests.last?.confirm == .answered(id: "id-1", .timeout))
         #expect(!prompt.isShown)
+        #expect(prompt.waited == 0)
+    }
+
+    @Test func theTimeToLockThePhoneDoesNotCountAsTimeToAnswer() async {
+        let answer = Task { await prompt.answer(within: .seconds(20), after: 5, clock: clock) }
+        await waitUntil { prompt.isShown && clock.sleeperCount == 1 }
+        #expect(prompt.waited == 5)
+        clock.advance(by: .seconds(24))
+        #expect(clock.sleeperCount == 1)
+        clock.advance(by: .seconds(1))
+        #expect(await answer.value == .timeout)
     }
 
     @Test func afterTheTapTheWatchCanStillMeasure() async {

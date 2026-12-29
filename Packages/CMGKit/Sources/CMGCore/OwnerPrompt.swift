@@ -16,17 +16,18 @@ public protocol OwnerPrompt: AnyObject {
     /// False until the owner has allowed notifications.
     var isAllowed: Bool { get }
 
-    /// Shows the question and waits for yes (true) or no (false). Returns nil when it could not be shown, and soon after the
-    /// calling task is cancelled; then the question is gone from the screen too.
-    func ask() async -> Bool?
+    /// Shows the question after so many seconds and waits for yes (true) or no (false). Returns nil when it could not be shown, and
+    /// soon after the calling task is cancelled; then the question is gone from the screen too, or never comes.
+    func ask(after seconds: Int) async -> Bool?
 }
 
 extension OwnerPrompt {
-    /// Asks, and gives up after the limit.
-    public func answer(within limit: Duration, clock: any TurnClock) async -> OwnerAnswer {
-        let question = Task { await ask() }
+    /// Asks, and gives up when the question has been on the screen for the limit. `seconds`: how long the owner has to lock the phone
+    /// before it comes (ADR 0070). A question of the gateway comes at once.
+    public func answer(within limit: Duration, after seconds: Int = 0, clock: any TurnClock) async -> OwnerAnswer {
+        let question = Task { await ask(after: seconds) }
         let timer = Task {
-            try await clock.sleep(for: limit)
+            try await clock.sleep(for: .seconds(seconds) + limit)
             question.cancel()
         }
         defer { timer.cancel() }

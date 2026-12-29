@@ -43,7 +43,7 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
         await refresh()
     }
 
-    func ask() async -> Bool? {
+    func ask(after seconds: Int) async -> Bool? {
         let id = UUID().uuidString
         let (taps, continuation) = AsyncStream.makeStream(of: Bool.self)
         waiting?.taps.finish()
@@ -59,8 +59,10 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
         content.categoryIdentifier = Self.category
         // The watch taps the wrist only for a notification with a sound.
         content.sound = .default
+        // iOS keeps the time, not the app: it stops the app when the phone is locked and armed mode is off.
+        let trigger = seconds > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false) : nil
         do {
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         } catch {
             await refresh()
             return nil

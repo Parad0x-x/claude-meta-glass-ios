@@ -77,3 +77,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0067](0067-send-the-time-zone.md) | Send the phone's time zone with each request | Accepted |
 | [0068](0068-ask-on-the-watch-if-it-is-the-owner.md) | Ask on the watch or the phone if it is the owner who speaks | Accepted |
 | [0069](0069-learn-uncommon-words-for-questions.md) | Learn uncommon words for questions from the gateway | Accepted |
+| [0070](0070-give-time-to-lock-the-phone.md) | Give the owner time to lock the phone before "Try it" asks | Accepted |

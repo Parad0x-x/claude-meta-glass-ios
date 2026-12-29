@@ -485,9 +485,9 @@ This needs a gateway that sends `words` ([ADR 0069](docs/adr/0069-learn-uncommon
 
 This needs a gateway that knows `confirm` ([ADR 0068](docs/adr/0068-ask-on-the-watch-if-it-is-the-owner.md)). Stop at the first step that fails and write down what you saw.
 
-1. Open Settings in the app, "Is that you?", and tap **Try it**. Allow notifications. Expect a banner on the phone with "Was that you?". Hold it, tap **Yes, that's me** and expect "You said yes after ... seconds".
-2. Turn on armed mode, wear and unlock the watch, tap **Try it** and lock the phone at once. Expect a tap on the wrist. Tap Yes on the watch, unlock the phone and read the seconds. Do the same with No.
-3. Tap **Try it** and do nothing. Expect "No answer in 20 seconds", and expect the notification to be gone on both.
+1. Open Settings in the app, "Is that you?", and tap **Try it**. Allow notifications. Leave the phone unlocked and expect a banner with "Was that you?" five seconds later. Hold it, tap **Yes, that's me** and expect "You said yes after ... seconds".
+2. Wear and unlock the watch, tap **Try it** and lock the phone within five seconds. Expect a tap on the wrist. Tap Yes on the watch, unlock the phone and read the seconds. Do the same with No.
+3. Tap **Try it** and do nothing. Expect "No answer in 20 seconds" 25 seconds later, and expect the notification to be gone on both.
 4. With the gateway, phone locked: put the glasses on and ask very shortly and softly for something personal, for example "any new texts?". When Aternis is not sure, expect "Is that you, sir?" and the tap on the wrist. Tap Yes and expect the answer. Ask again and expect no question.
 5. Fold the glasses, unfold them and do the same with No. Expect to be greeted as a guest. Say the code word and expect to be the owner again.
 6. Turn on a Focus and repeat step 2. Write down if the notification still comes.
