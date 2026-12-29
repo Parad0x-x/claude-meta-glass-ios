@@ -11,7 +11,6 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
     private nonisolated static let category = "owner"
     private nonisolated static let yes = "owner.yes"
     private nonisolated static let no = "owner.no"
-    private nonisolated static let heart = "heart"
 
     private(set) var isAllowed = false
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
@@ -33,7 +32,7 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
         // `.foreground` opens the app on the device where it was tapped, so a tap on the watch opens the watch app.
         let measure = UNNotificationAction(identifier: "heart.measure", title: "Measure", options: .foreground)
         center.setNotificationCategories([
-            owner, UNNotificationCategory(identifier: Self.heart, actions: [measure], intentIdentifiers: []),
+            owner, UNNotificationCategory(identifier: WatchHeart.notificationCategory, actions: [measure], intentIdentifiers: []),
         ])
         Task { await refresh() }
     }
@@ -58,7 +57,7 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
     /// Returns true after a tap on the phone. A tap on the watch opens the watch app, and this goes on waiting until its task is
     /// cancelled. Then, and when iOS shows no notification, it returns false.
     func askToMeasure() async -> Bool {
-        await ask("Your heart rate", "Tap Measure to take it now.", category: Self.heart, after: 0) == true
+        await ask("Your heart rate", "Tap Measure to take it now.", category: WatchHeart.notificationCategory, after: 0) == true
     }
 
     private func ask(_ title: String, _ body: String, category: String, after seconds: Int) async -> Bool? {
@@ -105,7 +104,7 @@ final class OwnerNotification: NSObject, OwnerPrompt, UNUserNotificationCenterDe
         let action = response.actionIdentifier
         let id = response.notification.request.identifier
         // A tap on the notification itself only opens the app. That is no answer to "Was that you?", but all that a measurement needs.
-        let isMeasure = response.notification.request.content.categoryIdentifier == Self.heart
+        let isMeasure = response.notification.request.content.categoryIdentifier == WatchHeart.notificationCategory
         if isMeasure || action == Self.yes || action == Self.no {
             Task { @MainActor in
                 self.answered(isMeasure || action == Self.yes, to: id)

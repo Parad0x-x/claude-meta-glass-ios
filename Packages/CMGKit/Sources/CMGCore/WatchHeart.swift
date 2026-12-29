@@ -52,6 +52,8 @@ public protocol WatchLink: AnyObject {
 public final class WatchHeart {
     /// A question carries a reading that is not older, in seconds.
     static let heldFor: TimeInterval = 60
+    /// The notification that asks for a tap on the watch. The watch app knows it by this name.
+    public nonisolated static let notificationCategory = "heart"
 
     private enum Event: Sendable {
         case message(WatchMessage)

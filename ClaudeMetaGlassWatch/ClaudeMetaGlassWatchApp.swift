@@ -1,6 +1,7 @@
 import CMGCore
 import HealthKit
 import SwiftUI
+@preconcurrency import UserNotifications
 import WatchKit
 
 /// The watch app. It measures the heart rate when the phone asks (ADR 0064) or when it is opened (ADR 0071), and shows the last reading.
@@ -24,7 +25,7 @@ struct ClaudeMetaGlassWatchApp: App {
 }
 
 @MainActor
-final class WatchDelegate: NSObject, WKApplicationDelegate {
+final class WatchDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
     let sensor: WorkoutHeartSensor
     let meter: HeartMeter
 
@@ -34,6 +35,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         self.sensor = sensor
         meter = HeartMeter(sensor: sensor, clock: SystemTurnClock(), send: { phone.send($0) })
         super.init()
+        UNUserNotificationCenter.current().delegate = self
     }
 
     /// The phone called `startWatchApp`. Only then may the app start a session without being on the screen.
@@ -44,5 +46,21 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     /// The app crashed during a measurement. Its session would run on, and nobody waits for it any more.
     func handleActiveWorkoutRecovery() {
         Task { await sensor.endLostSession() }
+    }
+
+    /// A notification of the phone arrived while this app is on the screen. The one that asks for a tap (ADR 0071) needs none here:
+    /// the app measures at once. Any other one is shown, which watchOS does not do by itself.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        guard notification.request.content.categoryIdentifier == WatchHeart.notificationCategory else {
+            completionHandler([.banner, .list, .sound])
+            return
+        }
+        Task { @MainActor in
+            await self.meter.measure()
+        }
+        completionHandler(.sound)
     }
 }
