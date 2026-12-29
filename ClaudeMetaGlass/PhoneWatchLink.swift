@@ -1,6 +1,7 @@
 import CMGCore
 import Foundation
 import HealthKit
+import UIKit
 import WatchConnectivity
 
 /// The phone's way to the watch app (ADR 0064). It only starts the watch app and never reads from Health on the phone: iOS
@@ -11,8 +12,10 @@ final class PhoneWatchLink: NSObject, WatchLink, WCSessionDelegate {
 
     var onMessage: (@MainActor (WatchMessage) -> Void)?
     private let store = HKHealthStore()
+    private let notification: OwnerNotification
 
-    override init() {
+    init(notification: OwnerNotification) {
+        self.notification = notification
         super.init()
         guard WCSession.isSupported() else {
             return
@@ -29,7 +32,8 @@ final class PhoneWatchLink: NSObject, WatchLink, WCSessionDelegate {
             isPaired: WCSession.default.isPaired,
             wasPaired: UserDefaults.standard.bool(forKey: Self.hadWatchKey),
             isInstalled: WCSession.default.isWatchAppInstalled,
-            isAllowed: store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+            isAllowed: store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized,
+            needsTap: UIApplication.shared.applicationState == .background
         )
     }
 
@@ -54,6 +58,19 @@ final class PhoneWatchLink: NSObject, WatchLink, WCSessionDelegate {
             let isDenied = code == .errorAuthorizationDenied || code == .errorAuthorizationNotDetermined
             return .failure(isDenied ? .permission : .unreachable, detail: Self.text(of: error))
         }
+    }
+
+    func askForTap() async -> Bool {
+        guard await notification.askToMeasure() else {
+            return false
+        }
+        // The tap was on the phone. iOS starts the watch app only once this app is on the screen.
+        while UIApplication.shared.applicationState != .active {
+            guard (try? await Task.sleep(for: .milliseconds(200))) != nil else {
+                return false
+            }
+        }
+        return true
     }
 
     /// The code is what one can search for. The words alone are often the same for different causes.

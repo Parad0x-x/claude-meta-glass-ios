@@ -31,6 +31,8 @@ public enum WatchFailure: String, Sendable, CaseIterable, Encodable {
     case permission
     /// The watch app started, but no reading came in time.
     case timeout
+    /// iOS did not let the phone start the watch app, and no reading came from a tap on the watch either (ADR 0071).
+    case noTap = "no_tap"
     case failed
 }
 
@@ -76,6 +78,8 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     /// Nil in the second request: that one brings the result of a measurement and offers no other.
     public let ready: Bool?
     public let problem: WatchProblem?
+    /// True when a measurement needs a tap on the watch, so that the gateway can say it at once. Else nil.
+    public let tap: Bool?
     public let heartRate: Int?
     public let ageSeconds: Int?
     public let error: WatchFailure?
@@ -83,9 +87,10 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     public let detail: String?
 
     /// For a question. `held` is a reading that the phone has already.
-    public init(problem: WatchProblem?, held: HeartReading?, now: Date) {
+    public init(problem: WatchProblem?, needsTap: Bool = false, held: HeartReading?, now: Date) {
         ready = problem == nil
         self.problem = problem
+        tap = problem == nil && needsTap ? true : nil
         heartRate = held?.beatsPerMinute
         ageSeconds = held.map { Int($0.age(at: now).rounded()) }
         error = nil
@@ -96,6 +101,7 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     public init(measured: HeartReading, now: Date) {
         ready = nil
         problem = nil
+        tap = nil
         heartRate = measured.beatsPerMinute
         ageSeconds = Int(measured.age(at: now).rounded())
         error = nil
@@ -106,6 +112,7 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     public init(error: WatchFailure, detail: String?) {
         ready = nil
         problem = nil
+        tap = nil
         heartRate = nil
         ageSeconds = nil
         self.error = error
@@ -113,7 +120,7 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ready, problem, error, detail
+        case ready, problem, tap, error, detail
         case heartRate = "heart_rate"
         case ageSeconds = "age_seconds"
     }

@@ -16,13 +16,14 @@ struct HeartRateTests {
         let held = HeartReading(beatsPerMinute: 72, taken: now.addingTimeInterval(-3.2))
         #expect(try sent(nil) == nil)
         #expect(try sent(TurnWatch(problem: nil, held: nil, now: now)) == ["ready": true])
+        #expect(try sent(TurnWatch(problem: nil, needsTap: true, held: nil, now: now)) == ["ready": true, "tap": true])
         #expect(try sent(TurnWatch(problem: nil, held: held, now: now)) == ["ready": true, "heart_rate": 72, "age_seconds": 3])
-        #expect(try sent(TurnWatch(problem: .notInstalled, held: nil, now: now)) == ["ready": false, "problem": "not_installed"])
+        #expect(try sent(TurnWatch(problem: .notInstalled, needsTap: true, held: nil, now: now)) == ["ready": false, "problem": "not_installed"])
         #expect(try sent(TurnWatch(measured: held, now: now)) == ["heart_rate": 72, "age_seconds": 3])
         #expect(try sent(TurnWatch(error: .timeout, detail: nil)) == ["error": "timeout"])
         #expect(WatchProblem.notPaired.rawValue == "not_paired")
         #expect(WatchProblem.permission.rawValue == "permission")
-        #expect(WatchFailure.allCases.map(\.rawValue) == ["not_worn", "unreachable", "permission", "timeout", "failed"])
+        #expect(WatchFailure.allCases.map(\.rawValue) == ["not_worn", "unreachable", "permission", "timeout", "no_tap", "failed"])
     }
 
     @Test func aLongDetailIsCutAndAClockThatRunsAheadGivesNoNegativeAge() {

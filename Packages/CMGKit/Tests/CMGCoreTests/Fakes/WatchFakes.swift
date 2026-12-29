@@ -22,6 +22,10 @@ final class FakeWatchLink: WatchLink {
     var refusal: WatchMessage?
     var startGate: Gate?
     private(set) var starts = 0
+    /// False: iOS shows no notification.
+    var canAsk = true
+    /// The notification that is shown. A tap on the phone answers it; one on the watch only sends a reading.
+    private(set) var tap: AsyncStream<Bool>.Continuation?
 
     func askPermission() async -> String? {
         nil
@@ -31,6 +35,19 @@ final class FakeWatchLink: WatchLink {
         starts += 1
         await startGate?.wait()
         return refusal
+    }
+
+    func askForTap() async -> Bool {
+        guard canAsk else {
+            return false
+        }
+        let (taps, continuation) = AsyncStream.makeStream(of: Bool.self)
+        tap = continuation
+        defer { tap = nil }
+        for await isTapped in taps {
+            return isTapped
+        }
+        return false
     }
 
     func send(_ rate: Int, taken: Date) {

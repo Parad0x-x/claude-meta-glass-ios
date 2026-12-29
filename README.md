@@ -456,7 +456,7 @@ Milestone 4 is done when:
 
 ### The first reading
 
-1. Wear the watch. Open the app on it once and allow everything Health asks for. Expect "Ask through your glasses".
+1. Wear the watch. Open the app on it once and allow everything Health asks for. Expect "Measuring…" and then a value: it measures whenever it is opened.
 2. On the iPhone, open the app, Settings, Apple Watch. Tap **Measure now** and allow Health. Expect "Ready" and a value within 30 seconds. Write down how many seconds it took. An error shows its code: write it down.
 3. Tap again after two minutes, with the app on the watch closed. Expect a value again.
 4. Take the watch off, wait two minutes and tap again. Expect "not_worn" after 30 seconds.
@@ -464,7 +464,9 @@ Milestone 4 is done when:
 ### With the gateway
 
 1. Turn on armed mode, leave the app on the screen and ask "Hey Aternis, what's my heart rate?" Expect a short notice, then the value.
-2. Wait two minutes. Go to the Home Screen of the iPhone and ask again. Then wait two minutes, lock the phone and ask again. These two are the real question of this check.
+2. Wait two minutes, lock the phone and ask again. iOS does not let the phone start the watch app then ([ADR 0071](docs/adr/0071-measure-with-a-tap-on-the-watch.md)), so expect "Tap Measure on your watch" and a tap on the wrist. Tap **Measure** in the notification on the watch. Expect the watch app to open and measure, and the value in the glasses. Write down the seconds from the tap to the value.
+   - Wait two minutes, ask again and do not tap. Expect a sentence that says what to do, and the notification gone.
+   - Wait two minutes and open the app on the watch by hand. Expect "Measuring…" and a value. Ask within a minute and expect the answer at once.
 3. Ask again within a minute. Expect a faster answer, because the phone still gets readings.
 4. Ask, and press **Stop** on the phone during the wait. Expect the turn to end. Then ask something else.
 5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
@@ -586,7 +588,7 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Does the gateway get a new `wearing` after the glasses were taken off and not folded, also with the phone locked? (steps in ADR 0065) | 5 | Not tested yet |
 | Apple Watch: does Xcode sign HealthKit for the phone app and the watch app with a free account? | 5 | Not tested yet |
 | Apple Watch: seconds to the first reading, with the watch app closed | 5 | Not tested yet |
-| Apple Watch: does a measurement start with the phone app in the background, and with the phone locked? | 5 | Not tested yet |
+| Apple Watch: does a measurement start with the phone app in the background, and with the phone locked? | 5 | No (error 550, simulators, 2026-12-29). A tap on the watch does it (ADR 0071); not tested on devices yet |
 | Apple Watch: does a walk in the Workout app go on after a question? | 5 | Not tested yet |
 | Apple Watch: what do the rings and Fitness show after ten measurements? | 5 | Not tested yet |
 | News: does it come with the phone locked, after 10 minutes and after an hour? | 5 | Not tested yet |

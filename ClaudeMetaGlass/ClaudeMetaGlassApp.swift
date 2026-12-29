@@ -71,10 +71,10 @@ final class AppComposition {
         let ownership = AudioOwnership()
 
         let clock = SystemTurnClock()
-        let watch = WatchHeart(link: PhoneWatchLink(), clock: clock)
-        self.watch = watch
         let owner = OwnerNotification()
         self.owner = owner
+        let watch = WatchHeart(link: PhoneWatchLink(notification: owner), clock: clock)
+        self.watch = watch
         let voice = VoiceSession(
             session: session,
             engine: engine,

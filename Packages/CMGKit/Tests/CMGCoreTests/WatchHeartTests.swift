@@ -95,6 +95,68 @@ struct WatchHeartTests {
         await waitUntil { clock.sleeperCount == 0 }
     }
 
+    /// A question with the phone app in the background: iOS refuses, and the notification is shown.
+    private func asking() async -> Task<TurnWatch, Never> {
+        link.state?.needsTap = true
+        link.refusal = .failure(.unreachable, detail: "com.apple.healthkit 550")
+        let result = Task { await heart.measure(within: .seconds(20)) }
+        await waitUntil { link.tap != nil && clock.sleeperCount == 1 }
+        await settle()
+        return result
+    }
+
+    @Test func aQuestionSaysThatItNeedsATap() {
+        link.state?.needsTap = true
+        #expect(heart.report()?.tap == true)
+        link.state?.isInstalled = false
+        #expect(heart.report()?.tap == nil)
+    }
+
+    @Test func aTapOnTheWatchMeasuresWhenIOSRefusesTheStart() async {
+        let result = await asking()
+        link.send(72, taken: date.now)
+        #expect(await result.value.heartRate == 72)
+        #expect(link.starts == 1)
+        await waitUntil { link.tap == nil && clock.sleeperCount == 0 }
+    }
+
+    @Test func aTapOnThePhoneStartsTheWatchApp() async {
+        let result = await asking()
+        link.refusal = nil
+        link.tap?.yield(true)
+        await waitUntil { link.starts == 2 }
+        await settle()
+        clock.advance(by: .seconds(20))
+        #expect(await result.value.error == .timeout)
+
+        let refused = await asking()
+        link.tap?.yield(true)
+        #expect(await refused.value == TurnWatch(error: .unreachable, detail: "com.apple.healthkit 550"))
+        #expect(link.starts == 4)
+    }
+
+    @Test func withoutATapTheTimeRunsOutAndTheNotificationGoes() async {
+        let result = await asking()
+        clock.advance(by: .seconds(20))
+        #expect(await result.value == TurnWatch(error: .noTap, detail: "com.apple.healthkit 550"))
+        await waitUntil { link.tap == nil }
+
+        let cancelled = await asking()
+        cancelled.cancel()
+        _ = await cancelled.value
+        await waitUntil { link.tap == nil }
+    }
+
+    /// Nobody can tap what is not shown. With the phone app on the screen a tap changes nothing.
+    @Test(arguments: [(true, WatchFailure.noTap), (false, .unreachable)])
+    func aRefusalEndsTheWaitWhenNoTapCanHelp(needsTap: Bool, failure: WatchFailure) async {
+        link.state?.needsTap = needsTap
+        link.canAsk = false
+        link.refusal = .failure(.unreachable, detail: "com.apple.healthkit 550")
+        #expect(await heart.measure(within: .seconds(20)) == TurnWatch(error: failure, detail: "com.apple.healthkit 550"))
+        await waitUntil { clock.sleeperCount == 0 }
+    }
+
     @Test func aWatchThatSeemsNotWornGetsTheWholeTime() async {
         let silent = await measuring()
         link.onMessage?(.failure(.notWorn, detail: "locked"))

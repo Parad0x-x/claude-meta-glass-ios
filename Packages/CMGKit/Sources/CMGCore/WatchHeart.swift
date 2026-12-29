@@ -8,12 +8,15 @@ public struct WatchState: Sendable, Equatable {
     public var isInstalled: Bool
     /// Health is allowed on the phone. The watch has its own permission, and only a measurement can tell about that one.
     public var isAllowed: Bool
+    /// The phone app is not on the screen. Then iOS does not let it start the watch app (ADR 0071).
+    public var needsTap: Bool
 
-    public init(isPaired: Bool, wasPaired: Bool, isInstalled: Bool, isAllowed: Bool) {
+    public init(isPaired: Bool, wasPaired: Bool, isInstalled: Bool, isAllowed: Bool, needsTap: Bool = false) {
         self.isPaired = isPaired
         self.wasPaired = wasPaired
         self.isInstalled = isInstalled
         self.isAllowed = isAllowed
+        self.needsTap = needsTap
     }
 
     public var problem: WatchProblem? {
@@ -37,6 +40,11 @@ public protocol WatchLink: AnyObject {
     /// Starts the watch app, which then measures. Returns why iOS refused, or nil when the watch app started.
     /// It may never return, for example when the watch is switched off.
     func startWatchApp() async -> WatchMessage?
+
+    /// Shows a notification with the button "Measure". On the watch the tap opens the watch app, which measures by itself, and this
+    /// goes on waiting. Returns true after a tap on the phone, when the phone app is on the screen, and false when iOS shows no
+    /// notification. It takes the notification away when its task is cancelled.
+    func askForTap() async -> Bool
 }
 
 /// Gets heart rates from the watch for the questions of the user (ADR 0064).
@@ -71,7 +79,7 @@ public final class WatchHeart {
             return nil
         }
         let now = now()
-        return TurnWatch(problem: state.problem, held: last.flatMap { $0.age(at: now) <= Self.heldFor ? $0 : nil }, now: now)
+        return TurnWatch(problem: state.problem, needsTap: state.needsTap, held: last.flatMap { $0.age(at: now) <= Self.heldFor ? $0 : nil }, now: now)
     }
 
     /// Asks for Health on the phone. Returns what went wrong, for the screen.
@@ -79,22 +87,27 @@ public final class WatchHeart {
         await link.askPermission()
     }
 
-    /// Starts the watch app and waits for its next reading. It returns soon after the calling task is cancelled; the watch app
+    /// Starts the watch app and waits for its next reading. When iOS refuses the start, a tap does it (ADR 0071). It returns soon after the calling task is cancelled; the watch app
     /// then stops by itself.
     public func measure(within limit: Duration) async -> TurnWatch {
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
         let id = UUID()
         waiting[id] = continuation
         // Not awaited and not cancelled: iOS may never answer it.
-        Task { [link] in
-            continuation.yield(await link.startWatchApp().map(Event.message) ?? .started)
+        func start() {
+            Task { [link] in
+                continuation.yield(await link.startWatchApp().map(Event.message) ?? .started)
+            }
         }
+        start()
+        var asking: Task<Void, Never>?
         let timer = Task { [clock] in
             try await clock.sleep(for: limit)
             continuation.yield(.timeUp)
         }
         defer {
             timer.cancel()
+            asking?.cancel()
             waiting[id] = nil
         }
 
@@ -111,10 +124,20 @@ public final class WatchHeart {
                 // Not sure enough to give up. A reading that still comes counts.
                 failure = .notWorn
                 detail = reason
+            case let .message(.failure(.unreachable, reason)) where asking == nil && link.state?.needsTap == true:
+                failure = .noTap
+                detail = reason
+                asking = Task { [link] in
+                    if await link.askForTap() {
+                        start()
+                    } else {
+                        continuation.yield(.message(.failure(.noTap, detail: reason)))
+                    }
+                }
             case let .message(.failure(other, reason)):
                 return TurnWatch(error: other, detail: reason)
             case .started:
-                if failure == .unreachable { failure = .timeout }
+                if failure == .unreachable || failure == .noTap { failure = .timeout }
             case .timeUp:
                 return TurnWatch(error: failure, detail: detail)
             }

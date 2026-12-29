@@ -3,15 +3,22 @@ import HealthKit
 import SwiftUI
 import WatchKit
 
-/// The watch app. It measures the heart rate when the phone asks, and shows the last reading (ADR 0064).
+/// The watch app. It measures the heart rate when the phone asks (ADR 0064) or when it is opened (ADR 0071), and shows the last reading.
 @main
 struct ClaudeMetaGlassWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             HeartView(meter: delegate.meter)
-                .task { await delegate.sensor.askPermission() }
+                .task(id: phase) {
+                    guard phase == .active else {
+                        return
+                    }
+                    await delegate.sensor.askPermission()
+                    await delegate.meter.measure()
+                }
         }
     }
 }
@@ -29,7 +36,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         super.init()
     }
 
-    /// The phone called `startWatchApp`. Only now may the app start a session without being on the screen.
+    /// The phone called `startWatchApp`. Only then may the app start a session without being on the screen.
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         Task { await meter.measure() }
     }
