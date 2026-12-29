@@ -1,4 +1,4 @@
-# 0068. Learn uncommon words for questions from the gateway
+# 0069. Learn uncommon words for questions from the gateway
 
 - Date: 2026-12-28
 - Status: Accepted
@@ -27,7 +27,8 @@ voices, and 190 ordinary questions, 40 of them made to sound like the words ("Te
 
 - The first partial text comes as soon with the model as without it. With `contextualStrings`, a whole recognition took 1.2 seconds instead of 0.3.
 - A word that nobody said came only once: "LoRA" for "Laura". The gateway does not send that word any more.
-- This model and the one for the wake phrase work in turn in one process, 10 of 10 clips each.
+- This model and the one for the wake phrase work in turn in one process, 10 of 10 clips each. Built at the same moment, both fail, in 10 of 10
+  rounds: `SFCustomLanguageModelData.export(to:)` writes every model to one shared folder first.
 - When `SpeechAnalyzer` is told to keep Apple's model loaded (`modelRetention`), only the first recognition uses the trained model fully. The
   later ones ignore it without any error.
 
@@ -39,7 +40,8 @@ voices, and 190 ordinary questions, 40 of them made to sound like the words ("Te
 2. `QuestionModel` builds a second model from the list and the name "Aternis", with a weight of 0.9 and a count of 50 for each phrase. `SystemTranscriber` takes it for each question
    once it is ready. A question never waits for it. The same list again builds nothing.
 3. When a recognition with the model fails without a word, the question goes on without the model, and so do the ones after it until the next launch.
-4. `WakePhraseModel` keeps its own data and its own files. Both are built by `TrainedLanguageModel`, with the rules of ADR 0045.
+4. `WakePhraseModel` keeps its own data and its own files. Both are built by `TrainedLanguageModel`, with the rules of ADR 0045 and
+   one after the other, in the order in which they were asked for.
 
 ## Consequences
 

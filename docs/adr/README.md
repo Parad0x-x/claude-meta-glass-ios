@@ -75,4 +75,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0065](0065-notice-glasses-that-are-taken-off.md) | Notice glasses that are taken off and not folded | Accepted |
 | [0066](0066-let-aternis-speak-first.md) | Let Aternis speak first, over one quiet connection and in a good moment | Accepted |
 | [0067](0067-send-the-time-zone.md) | Send the phone's time zone with each request | Accepted |
-| [0068](0068-learn-uncommon-words-for-questions.md) | Learn uncommon words for questions from the gateway | Accepted |
+| [0069](0069-learn-uncommon-words-for-questions.md) | Learn uncommon words for questions from the gateway | Accepted |

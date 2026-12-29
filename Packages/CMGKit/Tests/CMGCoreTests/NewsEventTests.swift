@@ -9,7 +9,7 @@ struct NewsEventTests {
         #expect(NewsEvent(name: "gone", data: #"{"id":"n12"}"#) == .gone(id: "n12"))
     }
 
-    /// ADR 0068.
+    /// ADR 0069.
     @Test func theGatewaySendsUncommonWords() {
         #expect(NewsEvent(name: "words", data: #"{"words":[{"text":"hamartia","sounds":["h @ m \"A r t i @"]},{"text":"zeugma","sounds":[],"new":1}]}"#)
             == .words([UncommonWord(text: "hamartia", sounds: ["h @ m \"A r t i @"]), UncommonWord(text: "zeugma", sounds: [])]))

@@ -55,7 +55,7 @@ public final class SystemTranscriber: Transcriber {
     /// The text of the question, also from the recognitions before the one that runs. The recogniser's queue writes it.
     private var transcript = OSAllocatedUnfairLock(initialState: TranscriptJoiner())
     private var sound = OSAllocatedUnfairLock(initialState: Sound())
-    /// Knows the uncommon words (ADR 0068). Nil until it is ready, a second or two after the words came, and when it failed.
+    /// Knows the uncommon words (ADR 0069). Nil until it is ready, a second or two after the words came, and when it failed.
     private(set) var model: SFSpeechLanguageModel.Configuration?
     private var learned: [UncommonWord]?
     private var learning: Task<Void, Never>?

@@ -2,9 +2,9 @@ import CMGCore
 import Foundation
 import Speech
 
-/// Teaches Apple's recogniser the uncommon words of the owner's questions (ADR 0068). `WakePhraseModel` is for the time between them.
+/// Teaches Apple's recogniser the uncommon words of the owner's questions (ADR 0069). `WakePhraseModel` is for the time between them.
 enum QuestionModel {
-    /// Measured with 211 words and 190 ordinary sentences (ADR 0068).
+    /// Measured with 211 words and 190 ordinary sentences (ADR 0069).
     private static let weight = 0.9
     private static let count = 50
 

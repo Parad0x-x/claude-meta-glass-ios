@@ -1,4 +1,4 @@
-/// A word that Apple's recogniser may not know, such as "hamartia" or the name of a project. The gateway has the list (ADR 0068).
+/// A word that Apple's recogniser may not know, such as "hamartia" or the name of a project. The gateway has the list (ADR 0069).
 public struct UncommonWord: Sendable, Hashable, Decodable {
     /// As it is written in a question.
     public let text: String

@@ -55,7 +55,7 @@ public final class NewsListener {
     ///
     /// - Parameters:
     ///   - quietTime: How long the glasses microphone has heard no voice. Nil when it hears nothing.
-    ///   - onWords: Gets the uncommon words of the gateway on every new connection (ADR 0068).
+    ///   - onWords: Gets the uncommon words of the gateway on every new connection (ADR 0069).
     public init(
         gateway: any GatewayClient,
         coordinator: TurnCoordinator,

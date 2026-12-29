@@ -107,7 +107,7 @@ struct NewsListenerTests {
         await waitUntil { gateway.newsConnections.count == 2 }
     }
 
-    /// ADR 0068. They are no news, so nothing is told.
+    /// ADR 0069. They are no news, so nothing is told.
     @Test func theWordsOfTheGatewayGoToTheRecogniser() async {
         await connect()
         let words = [UncommonWord(text: "hamartia", sounds: ["h @ m \"A r t i @"])]

@@ -16,7 +16,7 @@ public struct News: Sendable, Equatable {
 public enum NewsEvent: Sendable, Equatable {
     /// The gateway has accepted the connection. The client sends this one, not the gateway.
     case opened
-    /// What the recogniser has to learn for questions (ADR 0068).
+    /// What the recogniser has to learn for questions (ADR 0069).
     case words([UncommonWord])
     case news(News)
     /// It was told in another way, or is not true any more.
