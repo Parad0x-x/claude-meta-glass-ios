@@ -456,7 +456,7 @@ Milestone 4 is done when:
 
 ### The first reading
 
-1. Wear the watch. Open the app on it once and allow everything Health asks for. Expect "Measuring…" and then a value: it measures whenever it is opened.
+1. Wear the watch. Open the app on it once. Health asks on two pages, and everything is off at first: turn on **All Requested Data Below** on both. "Next" and "Done" alone allow nothing, and then the app says "Measuring…" and never shows a value. Expect "Measuring…" and then a value: it measures whenever it is opened.
 2. On the iPhone, open the app, Settings, Apple Watch. Tap **Measure now** and allow Health. Expect "Ready" and a value within 30 seconds. Write down how many seconds it took. An error shows its code: write it down.
 3. Tap again after two minutes, with the app on the watch closed. Expect a value again.
 4. Take the watch off, wait two minutes and tap again. Expect "not_worn" after 30 seconds.

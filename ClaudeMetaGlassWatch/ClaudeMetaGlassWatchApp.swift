@@ -18,6 +18,10 @@ struct ClaudeMetaGlassWatchApp: App {
                         return
                     }
                     await delegate.sensor.askPermission()
+                    // The sheet of Health took the app off the screen. This starts again when it is back, with the answer.
+                    guard !Task.isCancelled else {
+                        return
+                    }
                     await delegate.meter.measure()
                 }
         }
