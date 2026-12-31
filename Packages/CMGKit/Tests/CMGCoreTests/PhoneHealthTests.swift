@@ -92,10 +92,48 @@ struct PhoneHealthTests {
         #expect(source.reads == 1)
     }
 
+    @Test func aShortWaitDoesNotCancelAnotherReader() async {
+        let health = make()
+        let gate = Gate()
+        source.gate = gate
+        let longer = Task { await health.refresh() }
+        let shorter = Task { await health.read(within: .seconds(3)) }
+        await waitUntil { gate.isWaiting && clock.sleeperCount == 2 }
+        clock.advance(by: .seconds(3))
+        #expect(await shorter.value.error == .timeout)
+        gate.open()
+        #expect(await longer.value == nil)
+        #expect(source.reads == 1)
+        source.gate = nil
+        source.result = .failure(HealthFailure(.locked))
+        #expect(await health.read(within: .seconds(8)) == sent(6_200, age: 0))
+    }
+
+    @Test func aCacheFromAnotherZoneCannotDescribeToday() async throws {
+        await make().refresh()
+        defer { try? FileManager.default.removeItem(at: file) }
+        var cache = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        cache["zone"] = TimeZone.current.identifier == "Asia/Tokyo" ? "Europe/Paris" : "Asia/Tokyo"
+        try JSONSerialization.data(withJSONObject: cache).write(to: file)
+        source.result = .failure(HealthFailure(.locked))
+        #expect(await make().read(within: .seconds(8)).error == .locked)
+    }
+
+    @Test func anExpiredOrFutureCacheIsNotAReading() async {
+        let health = make()
+        await health.refresh()
+        source.result = .failure(HealthFailure(.locked))
+        date.now -= 3600
+        #expect(await health.read(within: .seconds(8)).error == .locked)
+        date.now += 16 * 86400
+        #expect(await make().read(within: .seconds(8)).error == .locked)
+    }
+
     @Test func aReadThatHangsEndsAtTheLimitAndBlocksNoLaterOne() async {
         let health = make()
         await health.refresh()
-        source.gate = Gate()
+        let slow = Gate()
+        source.gate = slow
         date.now += 30
         let answer = Task { await health.read(within: .seconds(8)) }
         await waitUntil { clock.sleeperCount == 1 && source.reads == 2 }
@@ -103,6 +141,12 @@ struct PhoneHealthTests {
         #expect(await answer.value == sent(6_200, age: 30))
         source.gate = nil
         source.result = .success(FakeHealth.steps(7_000))
+        #expect(await health.read(within: .seconds(8)) == sent(7_000, age: 0))
+        source.result = .success(FakeHealth.steps(6_201))
+        slow.open()
+        await waitUntil { !slow.isWaiting }
+        await settle()
+        source.result = .failure(HealthFailure(.locked))
         #expect(await health.read(within: .seconds(8)) == sent(7_000, age: 0))
     }
 
@@ -113,6 +157,11 @@ struct PhoneHealthTests {
         await waitUntil { clock.sleeperCount == 1 }
         answer.cancel()
         #expect(await answer.value.values == nil)
+        source.gate?.open()
         await waitUntil { clock.sleeperCount == 0 }
+        await settle()
+        source.gate = nil
+        source.result = .success(FakeHealth.steps(8_500))
+        #expect(await health.read(within: .seconds(8)) == sent(8_500, age: 0))
     }
 }

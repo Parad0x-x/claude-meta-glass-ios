@@ -37,6 +37,9 @@ The app asks only to read. The entitlement `com.apple.developer.healthkit` is th
 - The values go to the gateway only after a question that needs them. A gateway that does not know `health` never asks for them, and gets only `ready` and the battery with each question. An app from before this change never sends `health`, so the gateway can say that the app is too old.
 - A value that Health could not read for another reason leaves the others alone. `trouble` then says why, so that the gateway does not tell a failure as "nothing".
 - Distance is walking and running together, as Health counts it.
+- The cache includes the phone's time zone. A change of zone, a date in the future or a reading two weeks old requires a fresh read. A timed-out read cannot replace a newer one.
+- Noon follows the local clock even on a day when the clocks change. If sources disagree about deep and REM sleep, the disputed minutes count only toward total sleep.
+- The second request carries the original battery fields for a question about both Health and the battery. It still omits `ready`.
 - **VERIFY** on the phone (steps in `README.md`, "Check the questions about Health"):
   - Xcode signs the app as before, and the sheet of Health shows ten kinds of data.
   - The first question after an unlock with the app in the background gets values of that moment.

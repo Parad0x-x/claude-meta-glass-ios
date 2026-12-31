@@ -191,8 +191,8 @@ public struct HealthSleep: Sendable, Equatable, Codable {
         var block: [SleepPiece] = []
         var blockEnd = Date.distantPast
         func close() {
-            guard let start = block.first?.start, let noon = calendar.date(byAdding: .hour, value: 12, to: calendar.startOfDay(for: blockEnd)),
-                  start < noon else {
+            guard let start = block.first?.start,
+                  !calendar.isDate(start, inSameDayAs: blockEnd) || calendar.component(.hour, from: start) < 12 else {
                 return
             }
             nights[HealthSummary.day(of: blockEnd, in: calendar), default: []] += block
@@ -210,10 +210,14 @@ public struct HealthSleep: Sendable, Equatable, Codable {
             guard let start = pieces.first?.start, let end = pieces.map(\.end).max() else {
                 return nil
             }
+            // If two sources disagree about the stage, only the total sleep is known for that interval.
+            let deep = seconds(pieces.filter { $0.stage == .deep })
+            let rem = seconds(pieces.filter { $0.stage == .rem })
+            let overlap = deep + rem - seconds(pieces.filter { $0.stage != .other })
             return HealthSleep(
-                minutes: minutes(pieces),
-                deepMinutes: minutes(pieces.filter { $0.stage == .deep }),
-                remMinutes: minutes(pieces.filter { $0.stage == .rem }),
+                minutes: Int((seconds(pieces) / 60).rounded()),
+                deepMinutes: Int(((deep - overlap) / 60).rounded()),
+                remMinutes: Int(((rem - overlap) / 60).rounded()),
                 from: HealthSummary.time(of: start, in: calendar),
                 to: HealthSummary.time(of: end, in: calendar)
             )
@@ -221,14 +225,14 @@ public struct HealthSleep: Sendable, Equatable, Codable {
     }
 
     /// The watch and another app can write down the same night, so a minute counts only once.
-    private static func minutes(_ pieces: [SleepPiece]) -> Int {
+    private static func seconds(_ pieces: [SleepPiece]) -> TimeInterval {
         var total: TimeInterval = 0
         var reached = Date.distantPast
         for piece in pieces where piece.end > reached {
             total += piece.end.timeIntervalSince(max(piece.start, reached))
             reached = piece.end
         }
-        return Int((total / 60).rounded())
+        return total
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -276,8 +280,8 @@ public struct TurnHealth: Sendable, Equatable, Encodable {
     public let ready: Bool?
     public let problem: HealthFailure.Reason?
     /// In percent. It needs no permission and works while the phone is locked, so it goes along with every question.
-    public let battery: Int?
-    public let charging: Bool?
+    public internal(set) var battery: Int?
+    public internal(set) var charging: Bool?
     public let values: HealthSummary?
     /// The age of `values`.
     public let ageSeconds: Int?

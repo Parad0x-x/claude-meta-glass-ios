@@ -22,6 +22,7 @@ public protocol HealthSource: AnyObject {
 public final class PhoneHealth {
     private struct Held: Codable {
         let taken: Date
+        let zone: String
         let values: HealthSummary
     }
 
@@ -33,6 +34,7 @@ public final class PhoneHealth {
     private var isAsked: Bool?
     /// Several reasons to read can come at once, for example when the app opens.
     private var reading: Task<HealthFailure?, Never>?
+    private var waiters = 0
 
     public init(source: any HealthSource, file: URL, clock: any TurnClock, now: @escaping @MainActor () -> Date = { Date() }) {
         self.source = source
@@ -57,50 +59,56 @@ public final class PhoneHealth {
     /// Reads new values if Health is open now, and returns why it could not. The old ones stay then.
     @discardableResult
     public func refresh() async -> HealthFailure? {
-        if let reading {
-            return await reading.value
-        }
-        let task = Task { await readAndKeep() }
-        reading = task
-        defer { reading = nil }
-        return await task.value
+        await refresh(within: .seconds(10))
     }
 
-    /// New values if Health is open, else the kept ones with their age. The read goes on after `limit`, for the next question.
-    public func read(within limit: Duration) async -> TurnHealth {
+    private func refresh(within limit: Duration) async -> HealthFailure? {
+        let task = reading ?? Task { await readAndKeep() }
+        reading = task
+        waiters += 1
         let (ends, end) = AsyncStream.makeStream(of: HealthFailure?.self)
-        Task { end.yield(await refresh()) }
+        Task { end.yield(await task.value) }
         let timer = Task { [clock] in
             try await clock.sleep(for: limit)
             end.yield(HealthFailure(.timeout))
         }
-        defer { timer.cancel() }
-        var failure: HealthFailure?
-        for await ended in ends {
-            failure = ended
-            break
+        defer {
+            timer.cancel()
+            end.finish()
+            if reading == task {
+                waiters -= 1
+                if waiters == 0 {
+                    task.cancel()
+                    reading = nil
+                }
+            }
         }
-        if failure?.reason == .timeout {
-            // It may never end, and the next question must not wait for the same one.
-            reading = nil
+        for await ended in ends { return ended }
+        return HealthFailure(.failed)
+    }
+
+    /// New values if Health is open, else the kept ones with their age.
+    public func read(within limit: Duration) async -> TurnHealth {
+        let failure = await refresh(within: limit)
+        let current = now()
+        guard let held, failure?.reason != .permission, held.zone == TimeZone.current.identifier,
+              held.taken <= current, let expiry = Calendar.current.date(byAdding: .day, value: HealthSummary.dayCount, to: held.taken),
+              current < expiry else {
+            return TurnHealth(failure: failure ?? HealthFailure(.failed))
         }
-        if let failure, held == nil || failure.reason == .permission {
-            return TurnHealth(failure: failure)
-        }
-        guard let held else {
-            // Cancelled, so nobody reads this.
-            return TurnHealth(failure: HealthFailure(.failed))
-        }
-        return TurnHealth(values: held.values, taken: held.taken, now: now(), failure: failure)
+        return TurnHealth(values: held.values, taken: held.taken, now: current, failure: failure)
     }
 
     private func readAndKeep() async -> HealthFailure? {
-        isAsked = await source.isAsked() ?? isAsked
+        let asked = await source.isAsked()
+        guard !Task.isCancelled else { return HealthFailure(.timeout) }
+        isAsked = asked ?? isAsked
         guard isAsked != false else {
             return HealthFailure(.permission)
         }
         do {
-            let held = Held(taken: now(), values: try await source.read())
+            let held = Held(taken: now(), zone: TimeZone.current.identifier, values: try await source.read())
+            guard !Task.isCancelled else { return HealthFailure(.timeout) }
             self.held = held
             save(held)
             return nil

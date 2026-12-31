@@ -47,6 +47,7 @@ final class AppComposition {
     let watch: WatchHeart
     /// Steps, sleep and the like, kept for the time when the phone is locked (ADR 0072).
     let health: PhoneHealth
+    private let healthObservers = HealthObservers()
     let owner: OwnerNotification
     let voice: VoiceSession
     let audioCheck: AudioCheck
@@ -177,8 +178,19 @@ final class AppComposition {
             await health.refresh()
         }
         for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.protectedDataWillBecomeUnavailableNotification] {
-            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [health] _ in
-                Task { await health.refresh() }
+            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak health] _ in
+                Task { await health?.refresh() }
+            }
+            healthObservers.tokens.append(observer)
+        }
+    }
+
+    private final class HealthObservers {
+        var tokens: [any NSObjectProtocol] = []
+
+        deinit {
+            for token in tokens {
+                NotificationCenter.default.removeObserver(token, name: nil, object: nil)
             }
         }
     }

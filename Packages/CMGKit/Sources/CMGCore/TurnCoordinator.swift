@@ -732,7 +732,11 @@ public final class TurnCoordinator {
         )
         switch result {
         case let .heart(watch): next.watch = watch
-        case let .health(health): next.health = health
+        case .health(var health):
+            // A single question can ask for steps and battery. Keep the charge without offering another read.
+            health.battery = request.health?.battery
+            health.charging = request.health?.charging
+            next.health = health
         case nil: break
         }
         return await readAnswer(from: gateway.startTurn(next), for: next)

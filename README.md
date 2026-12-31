@@ -488,6 +488,8 @@ This needs a gateway that knows the kind `health` of `measure` ([ADR 0072](docs/
 5. With the phone locked, ask "What's my phone's battery?". Expect the number that the phone shows.
 6. In the Health app, tap your picture, Apps, this app, and turn off Steps. Open the app, wait five seconds and ask for your steps.
    - Expected: "I see no steps ..." with a hint about the permission, and not zero. Turn it on again.
+7. Ask "How many steps today and what's my phone battery?" Expect both answers and no second request to read Health.
+8. After midnight, ask for today and then yesterday. If the last reading was before midnight, expect no steps for today yet and a time for yesterday's reading.
 
 ## Check that the app knows uncommon words
 

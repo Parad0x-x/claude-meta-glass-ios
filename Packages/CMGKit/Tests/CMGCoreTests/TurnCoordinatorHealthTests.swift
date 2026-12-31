@@ -64,7 +64,14 @@ struct TurnCoordinatorHealthTests {
         askForHealth()
         await waitUntil { gateway.requests.count == 2 }
         var second = TurnRequest(sessionID: "session-1", text: "How many steps today?", locale: "en-US")
-        second.health = TurnHealth(values: FakeHealth.steps(6_200), taken: date.now, now: date.now, failure: nil)
+        second.health = gateway.requests.last?.health
+        // A question may ask for both steps and the charge of the phone.
+        #expect(gateway.requests.last?.health?.battery == 64)
+        #expect(gateway.requests.last?.health?.charging == false)
+        #expect(second.health?.values == FakeHealth.steps(6_200))
+        #expect(second.health?.ready == nil)
+        #expect(second.health?.ageSeconds == 0)
+        #expect(second.health?.error == nil)
         #expect(gateway.requests.last == second)
         #expect(link.starts == 0)
         gateway.send(.delta("6,200 steps so far today, sir."))
@@ -115,6 +122,22 @@ struct TurnCoordinatorHealthTests {
         #expect(gateway.requests.last?.health?.values == FakeHealth.steps(6_200))
     }
 
+    @Test func timeoutSendsOneErrorAndReturnsToListening() async {
+        let gate = Gate()
+        source.gate = gate
+        await ask()
+        askForHealth()
+        await waitUntil { clock.sleeperCount == 1 && gate.isWaiting }
+        clock.advance(by: .seconds(8))
+        await waitUntil { gateway.requests.count == 2 }
+        #expect(gateway.requests.last?.health?.error == .timeout)
+        gate.open()
+        gateway.send(.delta("The phone took too long."))
+        done("end_turn")
+        await waitUntil { coordinator.state == .listening }
+        #expect(speaker.sentences == ["The phone took too long."])
+    }
+
     @Test func aPressEndsTheWaitForHealth() async {
         source.gate = Gate()
         await ask()
@@ -122,6 +145,7 @@ struct TurnCoordinatorHealthTests {
         await waitUntil { coordinator.state == .capturing && source.reads == 1 }
         #expect(coordinator.trigger() == .accepted)
         await waitUntil { coordinator.state == .idle && clock.sleeperCount == 0 }
+        source.gate?.open()
         #expect(gateway.requests.count == 1)
         #expect(coordinator.failure == nil)
     }

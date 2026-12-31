@@ -67,6 +67,23 @@ struct HealthSummaryTests {
         #expect(result == ["2027-03-04": night(600, "00:30", "12:30")])
     }
 
+    @Test func noonIsLocalEvenWhenTheClocksChange() {
+        #expect(nights([SleepPiece(.other, start: at(14, 12, 15), end: at(14, 13))]).isEmpty)
+        let fall = calendar.date(from: DateComponents(year: 2027, month: 11, day: 7, hour: 11, minute: 30)) ?? .distantPast
+        #expect(nights([SleepPiece(.other, start: fall, end: fall.addingTimeInterval(3600))])["2027-11-07"]?.minutes == 60)
+        #expect(nights([SleepPiece(.other, start: at(13, 23), end: at(14, 7))])["2027-03-14"]?.minutes == 420)
+    }
+
+    @Test func conflictingStagesCannotAddUpToMoreThanSleep() {
+        let sleep = nights([
+            SleepPiece(.deep, start: at(3, 23), end: at(4, 1)),
+            SleepPiece(.rem, start: at(4, 0), end: at(4, 2)),
+        ])["2027-03-04"]
+        #expect(sleep?.minutes == 180)
+        #expect(sleep?.deepMinutes == 60)
+        #expect(sleep?.remMinutes == 60)
+    }
+
     @Test func aPieceWithoutLengthIsNothing() {
         #expect(nights([SleepPiece(.other, start: at(4, 2), end: at(4, 2)), SleepPiece(.deep, start: at(4, 3), end: at(4, 2))]).isEmpty)
         #expect(nights([]).isEmpty)

@@ -10,7 +10,7 @@ struct HealthSection: View {
 
     var body: some View {
         Section {
-            Text(isAsked == false ? "Missing: this app has not asked for Health yet." : "Ready")
+            Text(isAsked == false ? "Missing: this app has not asked for Health yet." : isAsked == nil ? "Checking Health..." : "Ready")
             Button("Read Health now", action: read)
                 .disabled(isReading)
             if isReading {
@@ -42,13 +42,18 @@ struct HealthSection: View {
             // iOS shows its sheet only when there is something that it has not asked yet.
             let failure = await health.askPermission()
             isAsked = health.report().ready
+            if let failure {
+                result = failure
+                return
+            }
             let read = await health.read(within: .seconds(10))
             guard let values = read.values else {
-                result = "Nothing was read (\(read.error?.rawValue ?? "failed")). \(failure ?? read.detail ?? "")"
+                result = "Nothing was read (\(read.error?.rawValue ?? "failed")). \(read.detail ?? "")"
                 return
             }
             let found = values.found
             result = """
+            \((read.ageSeconds ?? 0) > 10 ? "Showing saved values. " : "")\
             Found: \(found.yes.isEmpty ? "nothing" : found.yes.joined(separator: ", ")).
             Not found: \(found.no.isEmpty ? "nothing" : found.no.joined(separator: ", ")).
             \(found.no.isEmpty ? "" : "Is one of them in the Health app? Then allow it there: your picture, Apps, this app.")

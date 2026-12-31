@@ -6,7 +6,7 @@ import UIKit
 /// Reads the Health app and the battery of the phone (ADR 0072). It writes nothing to Health.
 @MainActor
 final class PhoneHealthSource: HealthSource {
-    private let reader = HealthReader()
+    private let reader = HKHealthStore.isHealthDataAvailable() ? HealthReader() : nil
 
     init() {
         UIDevice.current.isBatteryMonitoringEnabled = true
@@ -14,25 +14,36 @@ final class PhoneHealthSource: HealthSource {
 
     var battery: PhoneBattery? {
         let device = UIDevice.current
-        guard device.batteryLevel >= 0 else {
+        let level = device.batteryLevel
+        guard (0...1).contains(level) else {
             return nil
         }
         return PhoneBattery(
-            percent: Int((device.batteryLevel * 100).rounded()),
+            percent: Int((level * 100).rounded()),
             isCharging: device.batteryState == .charging || device.batteryState == .full
         )
     }
 
     func isAsked() async -> Bool? {
-        await reader.isAsked()
+        await reader?.isAsked()
     }
 
     func ask() async -> String? {
-        await reader.ask()
+        guard let reader else { return "Health is unavailable on this device." }
+        return await reader.ask()
     }
 
     func read() async throws -> HealthSummary {
-        try await reader.read()
+        guard let reader else { throw HealthFailure(.failed, detail: "Health is unavailable on this device.") }
+        return try await reader.read()
+    }
+}
+
+private extension HKQuantity {
+    // HealthKit raises an Objective-C exception for an incompatible unit.
+    func whole(_ unit: HKUnit, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> Int? {
+        guard self.is(compatibleWith: unit) else { return nil }
+        return Int(exactly: doubleValue(for: unit).rounded(rounding))
     }
 }
 
@@ -80,7 +91,7 @@ private struct HealthReader: Sendable {
                    _ value: (HKStatistics) -> HKQuantity?) async throws -> [Int?] {
             let days = try await attempt(&trouble) { try await statistics(id, options, since: first) }
             return starts.map { start in
-                days?.statistics(for: start).flatMap(value).map { Int($0.doubleValue(for: unit).rounded()) }
+                days?.statistics(for: start).flatMap(value)?.whole(unit)
             }
         }
         let steps = try await daily(.stepCount, .cumulativeSum, .count()) { $0.sumQuantity() }
@@ -113,6 +124,7 @@ private struct HealthReader: Sendable {
 
     /// A closed store ends the reading, so that the kept values stay. Any other failure costs only the one value, and `trouble` tells it.
     private func attempt<Value>(_ trouble: inout String?, _ work: () async throws -> Value) async throws -> Value? {
+        try Task.checkCancellation()
         do {
             return try await work()
         } catch let error as HKError where error.code == .errorDatabaseInaccessible {
@@ -135,11 +147,11 @@ private struct HealthReader: Sendable {
     }
 
     private func range(_ day: HKStatistics) -> HealthRange? {
-        guard let low = day.minimumQuantity(), let average = day.averageQuantity(), let high = day.maximumQuantity() else {
+        guard let low = day.minimumQuantity()?.whole(Self.perMinute), let average = day.averageQuantity()?.whole(Self.perMinute),
+              let high = day.maximumQuantity()?.whole(Self.perMinute) else {
             return nil
         }
-        func rate(_ quantity: HKQuantity) -> Int { Int(quantity.doubleValue(for: Self.perMinute).rounded()) }
-        return HealthRange(low: rate(low), average: rate(average), high: rate(high))
+        return HealthRange(low: low, average: average, high: high)
     }
 
     private func readNights(since start: Date, in calendar: Calendar) async throws -> [String: HealthSleep] {
@@ -172,11 +184,13 @@ private struct HealthReader: Sendable {
             guard let day = calendar.date(from: summary.dateComponents(for: calendar)) else {
                 continue
             }
-            func whole(_ quantity: HKQuantity?, _ unit: HKUnit) -> Int { Int((quantity?.doubleValue(for: unit) ?? 0).rounded(.down)) }
+            guard let move = summary.activeEnergyBurned.whole(.kilocalorie(), rounding: .down),
+                  let exercise = summary.appleExerciseTime.whole(.minute(), rounding: .down),
+                  let stand = summary.appleStandHours.whole(.count()) else { continue }
             rings[HealthSummary.day(of: day, in: calendar)] = HealthRings(
-                move: whole(summary.activeEnergyBurned, .kilocalorie()), moveGoal: whole(summary.activeEnergyBurnedGoal, .kilocalorie()),
-                exercise: whole(summary.appleExerciseTime, .minute()), exerciseGoal: whole(summary.exerciseTimeGoal, .minute()),
-                stand: whole(summary.appleStandHours, .count()), standGoal: whole(summary.standHoursGoal, .count())
+                move: move, moveGoal: summary.activeEnergyBurnedGoal.whole(.kilocalorie(), rounding: .up) ?? 0,
+                exercise: exercise, exerciseGoal: summary.exerciseTimeGoal?.whole(.minute(), rounding: .up) ?? 0,
+                stand: stand, standGoal: summary.standHoursGoal?.whole(.count()) ?? 0
             )
         }
         return rings
@@ -187,9 +201,9 @@ private struct HealthReader: Sendable {
             predicates: [.quantitySample(type: HKQuantityType(.bodyMass))],
             sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1
         )
-        return try await query.result(for: store).first.map {
-            HealthWeight(kilograms: $0.quantity.doubleValue(for: .gramUnit(with: .kilo)), day: HealthSummary.day(of: $0.endDate, in: calendar))
-        }
+        let unit = HKUnit.gramUnit(with: .kilo)
+        guard let sample = try await query.result(for: store).first, sample.quantity.is(compatibleWith: unit) else { return nil }
+        return HealthWeight(kilograms: sample.quantity.doubleValue(for: unit), day: HealthSummary.day(of: sample.endDate, in: calendar))
     }
 
     private func readWorkouts(in calendar: Calendar) async throws -> [HealthWorkout] {
@@ -198,7 +212,7 @@ private struct HealthReader: Sendable {
         )
         return try await query.result(for: store).map { workout in
             func sum(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit) -> Int? {
-                workout.statistics(for: HKQuantityType(id))?.sumQuantity().map { Int($0.doubleValue(for: unit).rounded()) }
+                workout.statistics(for: HKQuantityType(id))?.sumQuantity()?.whole(unit)
             }
             return HealthWorkout(
                 kind: Self.name(of: workout.workoutActivityType),
