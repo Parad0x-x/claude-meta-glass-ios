@@ -132,10 +132,12 @@ public struct TurnWatch: Sendable, Equatable, Encodable {
     }
 }
 
-/// The event `measure`: the gateway needs a new reading before it can answer.
+/// The event `measure`: the gateway needs a new reading, or the values of Health, before it can answer.
 public struct MeasureRequest: Sendable, Equatable, Decodable {
     public enum Kind: String, Sendable, Decodable {
         case heartRate = "heart_rate"
+        /// The values that Health on the phone has already (ADR 0072).
+        case health
     }
 
     public let kind: Kind

@@ -7,6 +7,7 @@ import CMGSpeech
 import CMGTriggers
 import Network
 import SwiftUI
+import UIKit
 
 /// Entry point of the app. It creates the real parts and hands them to the views.
 @main
@@ -44,6 +45,8 @@ final class AppComposition {
     let ownership: AudioOwnership
     let camera: MetaGlassesCamera
     let watch: WatchHeart
+    /// Steps, sleep and the like, kept for the time when the phone is locked (ADR 0072).
+    let health: PhoneHealth
     let owner: OwnerNotification
     let voice: VoiceSession
     let audioCheck: AudioCheck
@@ -75,6 +78,8 @@ final class AppComposition {
         self.owner = owner
         let watch = WatchHeart(link: PhoneWatchLink(notification: owner), clock: clock)
         self.watch = watch
+        let health = PhoneHealth(source: PhoneHealthSource(), file: .cachesDirectory.appending(path: "health.json"), clock: clock)
+        self.health = health
         let voice = VoiceSession(
             session: session,
             engine: engine,
@@ -104,6 +109,7 @@ final class AppComposition {
             gateway: gateway,
             camera: camera,
             watch: watch,
+            health: health,
             owner: owner,
             location: PhoneLocationProvider(),
             clock: clock,
@@ -123,6 +129,7 @@ final class AppComposition {
         observeAudioSession()
         followMediaButton()
         followNetwork()
+        followHealth()
         voice.onArmedState = { [listeningActivity] in listeningActivity.follow($0) }
         followWakePhrase(wakePhrase, voice: voice, coordinator: coordinator, interruptsByTalking: { settings.interruptsByTalking })
     }
@@ -163,6 +170,19 @@ final class AppComposition {
         }
     }
 
+    /// Reads Health when the app starts, when the phone is unlocked and just before iOS locks its files, for as long as the app runs. In armed
+    /// mode it runs in the background too (ADR 0072).
+    private func followHealth() {
+        Task { [health] in
+            await health.refresh()
+        }
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.protectedDataWillBecomeUnavailableNotification] {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [health] _ in
+                Task { await health.refresh() }
+            }
+        }
+    }
+
     /// Turns armed mode on for `StartArmedIntent`, which can run with no screen (ADR 0061).
     func armWithoutScreen() async throws -> ArmedState {
         do {
@@ -172,6 +192,10 @@ final class AppComposition {
             throw StartArmedError.noLiveActivity
         }
         settings.isArmedModeOn = true
+        // iOS may have stopped the app before, so it missed the last time that the phone was unlocked.
+        Task { [health] in
+            await health.refresh()
+        }
         let state = await voice.armWithoutScreen()
         listeningActivity.finish(state)
         return state

@@ -26,6 +26,8 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
     public let cameraDetail: String?
     /// If the watch can measure, or what it measured (ADR 0064). Nil leaves the field out: there is no watch.
     public var watch: TurnWatch?
+    /// If the app can read Health, or what it read, and the battery of the phone (ADR 0072). Nil leaves the field out.
+    public var health: TurnHealth?
     /// If the app can ask the owner on the watch or the phone, or what came of it (ADR 0068). Nil leaves the field out.
     public var confirm: TurnConfirm?
     public let media: TurnMedia?
@@ -65,6 +67,7 @@ public struct TurnRequest: Sendable, Equatable, Encodable {
         case cameraProblem = "camera_problem"
         case cameraDetail = "camera_detail"
         case watch
+        case health
         case confirm
         case media
         case location
@@ -182,7 +185,7 @@ public enum TurnEvent: Sendable, Equatable {
     case audio(AnswerAudio)
     /// The gateway needs a recording before it can answer (ADR 0053).
     case look(LookRequest)
-    /// The gateway needs a new reading of the watch before it can answer (ADR 0064).
+    /// The gateway needs a new reading of the watch (ADR 0064) or the values of Health (ADR 0072) before it can answer.
     case measure(MeasureRequest)
     /// The gateway wants to know if it is the owner before it answers (ADR 0068).
     case confirm(ConfirmRequest)

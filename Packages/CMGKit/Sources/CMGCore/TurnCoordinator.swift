@@ -88,6 +88,7 @@ public final class TurnCoordinator {
     @ObservationIgnored private let gateway: any GatewayClient
     @ObservationIgnored private let camera: (any GlassesCamera)?
     @ObservationIgnored private let watch: WatchHeart?
+    @ObservationIgnored private let health: PhoneHealth?
     @ObservationIgnored private let owner: (any OwnerPrompt)?
     @ObservationIgnored private let location: (any PhoneLocating)?
     @ObservationIgnored private let clock: any TurnClock
@@ -135,6 +136,7 @@ public final class TurnCoordinator {
     ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - camera: The glasses camera, when available. Only a ready camera is offered to the gateway. Otherwise it hears what is missing.
     ///   - watch: The heart rate of the watch, when available.
+    ///   - health: The values of the Health app and the battery of the phone, when available (ADR 0072).
     ///   - owner: Asks on the watch or the phone if it is the owner who speaks, when available (ADR 0068).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
@@ -152,6 +154,7 @@ public final class TurnCoordinator {
         gateway: any GatewayClient,
         camera: (any GlassesCamera)? = nil,
         watch: WatchHeart? = nil,
+        health: PhoneHealth? = nil,
         owner: (any OwnerPrompt)? = nil,
         location: (any PhoneLocating)? = nil,
         clock: any TurnClock,
@@ -169,6 +172,7 @@ public final class TurnCoordinator {
         self.gateway = gateway
         self.camera = camera
         self.watch = watch
+        self.health = health
         self.owner = owner
         self.location = location
         self.clock = clock
@@ -503,6 +507,7 @@ public final class TurnCoordinator {
             voice: voice
         )
         request.watch = watch?.report()
+        request.health = health?.report()
         if news == nil, owner?.isAllowed == true {
             request.confirm = .offered
         }
@@ -556,7 +561,7 @@ public final class TurnCoordinator {
     ) async -> TurnFailure? {
         var look: LookRequest?
         /// Runs from the event on, also while the notice is spoken: the watch needs seconds to start (ADR 0064).
-        var measurement: Task<TurnWatch, Never>?
+        var measurement: Task<Measured, Never>?
         /// As for the watch: the question can be tapped while the notice is still spoken (ADR 0068).
         var tap: (id: String, answer: Task<OwnerAnswer, Never>)?
         defer {
@@ -605,11 +610,12 @@ public final class TurnCoordinator {
                     }
                     look = wanted
                 case let .measure(wanted):
-                    // As for the camera: only the first request offers the watch, so there is no second measurement.
-                    guard let watch, request.watch?.ready == true, request.news == nil, look == nil, measurement == nil, tap == nil else {
-                        return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected watch request."))
+                    // As for the camera: only the first request offers the watch and Health, so there is no second measurement.
+                    guard request.news == nil, look == nil, measurement == nil, tap == nil,
+                          let measure = measuring(wanted, for: request) else {
+                        return .gateway(GatewayError(code: .invalidResponse, message: "Unexpected request to measure."))
                     }
-                    measurement = Task { await watch.measure(within: .seconds(wanted.seconds)) }
+                    measurement = measure
                 case let .confirm(wanted):
                     // Only the first request offers it, so one question never asks for two taps.
                     guard let owner, request.confirm == .offered, request.news == nil, look == nil, measurement == nil, tap == nil else {
@@ -687,8 +693,27 @@ public final class TurnCoordinator {
         return .gateway(GatewayError(code: .invalidResponse, message: "The answer stream ended without done."))
     }
 
-    /// Waits for the watch and sends the question again with what it measured. A press cancels it, as it does a recording.
-    private func answerWithReading(of measurement: Task<TurnWatch, Never>?, for request: TurnRequest) async -> TurnFailure? {
+    /// What came of the event `measure`.
+    private enum Measured {
+        case heart(TurnWatch)
+        case health(TurnHealth)
+    }
+
+    /// Starts what the gateway wants, or returns nil when the request did not offer it.
+    private func measuring(_ wanted: MeasureRequest, for request: TurnRequest) -> Task<Measured, Never>? {
+        let limit = Duration.seconds(wanted.seconds)
+        switch wanted.kind {
+        case .heartRate:
+            guard let watch, request.watch?.ready == true else { return nil }
+            return Task { .heart(await watch.measure(within: limit)) }
+        case .health:
+            guard let health, request.health?.ready == true else { return nil }
+            return Task { .health(await health.read(within: limit)) }
+        }
+    }
+
+    /// Waits for the watch or for Health, and sends the question again with what came. A press cancels it, as it does a recording.
+    private func answerWithReading(of measurement: Task<Measured, Never>?, for request: TurnRequest) async -> TurnFailure? {
         state = .capturing
         let result = await withTaskCancellationHandler {
             await measurement?.value
@@ -701,11 +726,15 @@ public final class TurnCoordinator {
         answer = ""
         soundStart = nil
         state = .thinking
-        // It offers neither the watch nor the camera, so it never leads to a third request.
+        // It offers neither the watch, Health nor the camera, so it never leads to a third request.
         var next = TurnRequest(
             sessionID: request.sessionID, text: request.text, locale: request.locale, audio: request.audio, location: request.location
         )
-        next.watch = result
+        switch result {
+        case let .heart(watch): next.watch = watch
+        case let .health(health): next.health = health
+        case nil: break
+        }
         return await readAnswer(from: gateway.startTurn(next), for: next)
     }
 
@@ -727,6 +756,7 @@ public final class TurnCoordinator {
         var next = request
         next.confirm = .answered(id: id, result)
         next.watch = watch?.report()
+        next.health = health?.report()
         // The gateway has the sound. It needs to know only if the same glasses are still on, so this is the wearing of now: when they
         // came off during the wait, the yes must not count for whoever has them (ADR 0065).
         next.voice = TurnVoice(data: Data(), wearing: voice.wearing)

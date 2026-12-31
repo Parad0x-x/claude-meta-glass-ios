@@ -61,7 +61,7 @@
 		<true/>
 	</dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>When you ask for your heart rate, your Apple Watch measures it and Claude Meta Glass sends it with your question to your own gateway. The app does not save it.</string>
+	<string>When you ask for your heart rate, steps, sleep or other values of Health, Claude Meta Glass sends them with your question to your own gateway. It keeps the last two weeks on this phone, because Health is closed while the phone is locked.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Claude Meta Glass starts a short workout on your Apple Watch, because only then the watch measures at once. The workout is not saved.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

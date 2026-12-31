@@ -32,6 +32,7 @@ The mapping from the plan's names to the names in the code is in [`docs/decision
 | Apple account, free | Voice (Milestones 2 to 4) | Xcode can install the app on your own phone. The app stops working after 7 days and must be installed again. |
 | Verified Meta developer account and linked test account | Optional glasses camera | Fix11 uses Bluetooth Classic with a free Apple account. See [ADR 0054](docs/adr/0054-opt-in-bluetooth-camera.md). |
 | Apple Watch with watchOS 10 or later, and the watchOS platform in Xcode (Settings, Components) | Optional heart rate. Xcode needs the platform for every build. | See [ADR 0064](docs/adr/0064-measure-the-heart-rate-when-asked.md). |
+| Steps, sleep, rings and the like in the Health app | Optional questions about them | The app reads them after you allow it in Settings, and keeps the last two weeks on the phone. See [ADR 0072](docs/adr/0072-read-health-while-it-is-open.md). |
 | Ray-Ban Meta glasses, paired in the Meta AI app | Everything | Update the glasses firmware and the Meta AI app first. |
 
 ## Build and install
@@ -143,13 +144,13 @@ claude-meta-glass-ios/
 │   ├── Assets.xcassets
 │   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
-│                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode, news), AudioCheckSection; later DebugView
+│                            SettingsView (address, token, language, wait, PC voice, glasses, armed mode, news, Health), AudioCheckSection; later DebugView
 ├── ClaudeMetaGlassWatch/    the watch app: measures the heart rate when the phone asks
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
 │   │   ├── CMGCore/         turn coordinator (state machine), voice session (on demand or armed), sentence chunker,
-│   │   │                    news without a question, settings, protocols, models
+│   │   │                    news without a question, values of Health, settings, protocols, models
 │   │   ├── CMGAudio/        audio session, audio engine, route monitor, cue sounds
 │   │   ├── CMGSpeech/       transcriber, speakers (the sound of the gateway, and the system voice), languages
 │   │   ├── CMGGateway/      gateway client, SSE parser, Keychain token store
@@ -472,6 +473,22 @@ Milestone 4 is done when:
 5. Start an outdoor walk in Apple's Workout app and ask after a minute. Expect a value, and expect the walk to go on.
 6. Look at the rings and at the list of workouts in Fitness before and after ten measurements. Expect no new workout. Write down what the rings did.
 
+## Check the questions about Health
+
+This needs a gateway that knows the kind `health` of `measure` ([ADR 0072](docs/adr/0072-read-health-while-it-is-open.md)). Stop at the first step that fails and write down what you saw.
+
+1. Open Settings in the app, "Health", and tap **Read Health now**. Expect the sheet of Health. Tap **Turn On All**, then Allow.
+   - Expected: "Found: steps, distance, ..." within a few seconds. "Not found" lists what Health does not have, or what you did not allow.
+2. Compare: turn on armed mode, leave the app on the screen and ask "How many steps today?", "How did I sleep?" and "Did I close my rings?".
+   - Expected: the same values as in the Health app and in Fitness, without "as of".
+3. Lock the phone and ask for your steps after one minute, and again after 15 minutes of not touching it.
+   - Expected: an answer both times. Write down which of them began with "As of ... minutes ago".
+4. Unlock the phone, open another app, wait ten seconds, lock it and ask again.
+   - Expected: a value of that moment. If it is still the old one, the app did not notice the unlock: write that down.
+5. With the phone locked, ask "What's my phone's battery?". Expect the number that the phone shows.
+6. In the Health app, tap your picture, Apps, this app, and turn off Steps. Open the app, wait five seconds and ask for your steps.
+   - Expected: "I see no steps ..." with a hint about the permission, and not zero. Turn it on again.
+
 ## Check that the app knows uncommon words
 
 This needs a gateway that sends `words` ([ADR 0069](docs/adr/0069-learn-uncommon-words-for-questions.md)). Turn on armed mode, with "Let Aternis speak first" on in Settings, and wait half a minute.
@@ -591,6 +608,8 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Apple Watch: does a measurement start with the phone app in the background, and with the phone locked? | 5 | No (error 550, simulators, 2026-12-29). A tap on the watch does it (ADR 0071); not tested on devices yet |
 | Apple Watch: does a walk in the Workout app go on after a question? | 5 | Not tested yet |
 | Apple Watch: what do the rings and Fitness show after ten measurements? | 5 | Not tested yet |
+| Health: are steps and sleep the same as in the Health app, and how long after locking are they still new? (ADR 0072) | 5 | Not tested yet |
+| Health: does the app notice an unlock while it listens in the background? | 5 | Not tested yet |
 | News: does it come with the phone locked, after 10 minutes and after an hour? | 5 | Not tested yet |
 | News: is the soft tone audible in the glasses, and does it startle? | 5 | Not tested yet |
 | News: are 4 seconds without a voice right at home, in the street and with music? | 5 | Not tested yet |

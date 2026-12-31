@@ -79,3 +79,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0069](0069-learn-uncommon-words-for-questions.md) | Learn uncommon words for questions from the gateway | Accepted |
 | [0070](0070-give-time-to-lock-the-phone.md) | Give the owner time to lock the phone before "Try it" asks | Accepted |
 | [0071](0071-measure-with-a-tap-on-the-watch.md) | Measure with a tap on the watch when iOS may not start the watch app | Accepted |
+| [0072](0072-read-health-while-it-is-open.md) | Read Health while it is open, and keep the last values for a locked phone | Accepted |
