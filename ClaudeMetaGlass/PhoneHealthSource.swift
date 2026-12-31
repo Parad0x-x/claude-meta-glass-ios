@@ -168,7 +168,8 @@ private struct HealthReader: Sendable {
                 return nil
             }
             let stage: SleepPiece.Stage = value == .asleepDeep ? .deep : value == .asleepREM ? .rem : .other
-            return SleepPiece(stage, start: sample.startDate, end: sample.endDate)
+            let zone = (sample.metadata?[HKMetadataKeyTimeZone] as? String).flatMap { TimeZone(identifier: $0) }
+            return SleepPiece(stage, start: sample.startDate, end: sample.endDate, zone: zone)
         }
         return HealthSleep.nights(from: pieces, in: calendar)
     }
@@ -208,9 +209,13 @@ private struct HealthReader: Sendable {
 
     private func readWorkouts(in calendar: Calendar) async throws -> [HealthWorkout] {
         let query = HKSampleQueryDescriptor(
-            predicates: [.workout()], sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: Self.workoutLimit
+            predicates: [.workout()], sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: Self.workoutLimit * 5
         )
-        return try await query.result(for: store).map { workout in
+        // A heart rate measurement that was broken off can leave a workout of our own watch app behind.
+        let own = Bundle.main.bundleIdentifier ?? "-"
+        return try await query.result(for: store).filter {
+            !$0.sourceRevision.source.bundleIdentifier.hasPrefix(own)
+        }.prefix(Self.workoutLimit).map { workout in
             func sum(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit) -> Int? {
                 workout.statistics(for: HKQuantityType(id))?.sumQuantity()?.whole(unit)
             }

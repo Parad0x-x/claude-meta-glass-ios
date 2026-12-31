@@ -166,17 +166,22 @@ public struct SleepPiece: Sendable, Equatable {
     public let stage: Stage
     public let start: Date
     public let end: Date
+    /// Where it was slept, if the watch or the app wrote that down.
+    public let zone: TimeZone?
 
-    public init(_ stage: Stage, start: Date, end: Date) {
+    public init(_ stage: Stage, start: Date, end: Date, zone: TimeZone? = nil) {
         self.stage = stage
         self.start = start
         self.end = end
+        self.zone = zone
     }
 }
 
 public struct HealthSleep: Sendable, Equatable, Codable {
     /// Awake for longer than this ends the night.
-    private static let longestBreak: TimeInterval = 60 * 60
+    private static let longestBreak: TimeInterval = 90 * 60
+    /// Nobody naps for longer than this.
+    private static let longestNap: TimeInterval = 4 * 60 * 60
 
     public var minutes: Int
     public var deepMinutes: Int
@@ -185,17 +190,25 @@ public struct HealthSleep: Sendable, Equatable, Codable {
     public var from: String
     public var to: String
 
-    /// The nights by the day on which they ended. Sleep that began after noon and ended on the same day is a nap and does not count.
+    /// The nights by the day on which they ended, on the clock of the place where they were slept (ADR 0073). Short sleep that began after noon
+    /// and ended on the same day is a nap and does not count.
     public static func nights(from pieces: [SleepPiece], in calendar: Calendar) -> [String: HealthSleep] {
         var nights: [String: [SleepPiece]] = [:]
         var block: [SleepPiece] = []
         var blockEnd = Date.distantPast
+        func local(_ pieces: [SleepPiece]) -> Calendar {
+            var local = calendar
+            local.timeZone = pieces.last?.zone ?? calendar.timeZone
+            return local
+        }
         func close() {
+            let local = local(block)
             guard let start = block.first?.start,
-                  !calendar.isDate(start, inSameDayAs: blockEnd) || calendar.component(.hour, from: start) < 12 else {
+                  !local.isDate(start, inSameDayAs: blockEnd) || local.component(.hour, from: start) < 12
+                  || blockEnd.timeIntervalSince(start) > longestNap else {
                 return
             }
-            nights[HealthSummary.day(of: blockEnd, in: calendar), default: []] += block
+            nights[HealthSummary.day(of: blockEnd, in: local), default: []] += block
         }
         for piece in pieces.sorted(by: { $0.start < $1.start }) where piece.end > piece.start {
             if piece.start.timeIntervalSince(blockEnd) > longestBreak {
@@ -214,12 +227,13 @@ public struct HealthSleep: Sendable, Equatable, Codable {
             let deep = seconds(pieces.filter { $0.stage == .deep })
             let rem = seconds(pieces.filter { $0.stage == .rem })
             let overlap = deep + rem - seconds(pieces.filter { $0.stage != .other })
+            let local = local(pieces)
             return HealthSleep(
                 minutes: Int((seconds(pieces) / 60).rounded()),
                 deepMinutes: Int(((deep - overlap) / 60).rounded()),
                 remMinutes: Int(((rem - overlap) / 60).rounded()),
-                from: HealthSummary.time(of: start, in: calendar),
-                to: HealthSummary.time(of: end, in: calendar)
+                from: HealthSummary.time(of: start, in: local),
+                to: HealthSummary.time(of: end, in: local)
             )
         }
     }

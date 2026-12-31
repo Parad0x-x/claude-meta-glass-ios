@@ -67,6 +67,33 @@ struct HealthSummaryTests {
         #expect(result == ["2027-03-04": night(600, "00:30", "12:30")])
     }
 
+    @Test func aNightKeepsTheClockOfThePlaceWhereItWasSlept() {
+        var tokyo = calendar
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .gmt
+        let home = calendar.timeZone
+        let night = SleepPiece(.other, start: at(3, 23, 30), end: at(4, 7, 30), zone: home)
+        let nap = SleepPiece(.other, start: at(4, 19), end: at(4, 21), zone: home)
+        #expect(HealthSleep.nights(from: [night, nap], in: tokyo) == nights([night]))
+        #expect(nights([night])["2027-03-04"]?.from == "23:30")
+        // An app that does not write down the zone: eight hours are a night at any time of the day.
+        let bare = HealthSleep.nights(from: [SleepPiece(.other, start: at(3, 23, 30), end: at(4, 7, 30))], in: tokyo)
+        #expect(bare.values.map(\.minutes) == [480])
+    }
+
+    @Test func awakeForAnHourAfterAnEarlyStartIsStillOneNight() {
+        let result = nights([
+            SleepPiece(.other, start: at(3, 21), end: at(3, 23)),
+            SleepPiece(.other, start: at(4, 0, 10), end: at(4, 6)),
+        ])
+        #expect(result == ["2027-03-04": night(470, "21:00", "06:00")])
+        // A nap before dinner stays a nap.
+        let nap = nights([
+            SleepPiece(.other, start: at(3, 18), end: at(3, 19)),
+            SleepPiece(.other, start: at(3, 23), end: at(4, 7)),
+        ])
+        #expect(nap == ["2027-03-04": night(480, "23:00", "07:00")])
+    }
+
     @Test func noonIsLocalEvenWhenTheClocksChange() {
         #expect(nights([SleepPiece(.other, start: at(14, 12, 15), end: at(14, 13))]).isEmpty)
         let fall = calendar.date(from: DateComponents(year: 2027, month: 11, day: 7, hour: 11, minute: 30)) ?? .distantPast
